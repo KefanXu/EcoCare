@@ -1,13 +1,31 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { guideNextAction, guidePagination, placeDecisionExpansion } from '../client/src/components/Study/studyGuidance';
+import { guideNextAction, guidePagination, guidePointerTarget, placeDecisionExpansion, STUDY_DECISION_INSTRUCTIONS } from '../client/src/components/Study/studyGuidance';
+import { ZH } from '../client/src/i18n/zh';
+
+test('decision guidance explains comparison, refinement and selection in both languages', () => {
+  assert.deepEqual(STUDY_DECISION_INSTRUCTIONS.map(item => item.title), ['Compare', 'Refine', 'Choose']);
+  assert.match(STUDY_DECISION_INSTRUCTIONS[0].text, /Decisions.*preview.*benefits and drawbacks/);
+  assert.match(STUDY_DECISION_INSTRUCTIONS[1].text, /Write a decision.*own words.*pencil.*With AI.*revise/);
+  assert.match(STUDY_DECISION_INSTRUCTIONS[2].text, /selected decision.*edit it again/);
+  for (const item of STUDY_DECISION_INSTRUCTIONS) {
+    assert.ok(ZH[item.title]);
+    assert.ok(ZH[item.text]);
+  }
+});
+
+test('only the three hands-on guide pages point to a workspace control', () => {
+  assert.deepEqual([guidePointerTarget(1, 1), guidePointerTarget(1, 2), guidePointerTarget(2, 1),
+    guidePointerTarget(2, 2), guidePointerTarget(2, 3), guidePointerTarget(2, 4), guidePointerTarget(3, 1)],
+    [null, null, null, null, 'editing', 'assistant', 'decisions']);
+});
 
 test('pagination traverses the full guide forward and backward across sections', () => {
-  const positions = [{ step: 1, page: 1 }, { step: 1, page: 2 }, { step: 2, page: 1 }, { step: 2, page: 2 }, { step: 3, page: 1 }] as const;
+  const positions = [{ step: 1, page: 1 }, { step: 1, page: 2 }, { step: 2, page: 1 }, { step: 2, page: 2 }, { step: 2, page: 3 }, { step: 2, page: 4 }, { step: 3, page: 1 }] as const;
   for (const [index, position] of positions.entries()) {
     const result = guidePagination(position.step, position.page);
     assert.equal(result.current, index + 1);
-    assert.equal(result.total, 5);
+    assert.equal(result.total, 7);
     assert.deepEqual(result.previous, positions[index - 1] ?? null);
     assert.deepEqual(result.next, positions[index + 1] ?? null);
     if (result.next) assert.deepEqual(guidePagination(result.next.step, result.next.page).previous, position);
@@ -30,12 +48,16 @@ test('reading has two pages under the same main step, then continues to explorat
   assert.equal(guideNextAction(1, true, 2), 'explore');
 });
 
-test('exploration separates impact overview from affected items before decisions', () => {
+test('exploration includes inspection, map additions, and AI before decisions', () => {
   assert.equal(guideNextAction(2, false), 'affected');
   assert.equal(guideNextAction(2, false, 1), 'affected');
-  assert.equal(guideNextAction(2, false, 2), 'consider');
+  assert.equal(guideNextAction(2, false, 2), 'add');
+  assert.equal(guideNextAction(2, false, 3), 'ai');
+  assert.equal(guideNextAction(2, false, 4), 'consider');
   assert.equal(guideNextAction(2, true, 1), 'affected');
-  assert.equal(guideNextAction(2, true, 2), 'consider');
+  assert.equal(guideNextAction(2, true, 2), 'add');
+  assert.equal(guideNextAction(2, true, 3), 'ai');
+  assert.equal(guideNextAction(2, true, 4), 'consider');
 });
 
 test('review requires a selected decision', () => {

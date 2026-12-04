@@ -3,6 +3,7 @@ import { useEcoStore } from '../store/useEcoStore';
 import type { DecisionAssessment, EcologyProposal } from '../types/proposals';
 import { buildChatContext } from './chatContext';
 import { attachDecisionAssessment, withoutAssessment } from './decisionAssessment';
+import { findPreviewProposal } from '../components/Overlay/findPreviewProposal';
 
 export function useDecisionAssessment(idea: EcologyProposal) {
   const patient = useEcoStore(s => s.patient);
@@ -38,7 +39,7 @@ export function useDecisionAssessment(idea: EcologyProposal) {
       const state = useEcoStore.getState();
       return active && state.roleRevision === roleRevision && state.patient === patient &&
         state.activeScenarioId === scenarioId && state.language === language && state.uiMode === uiMode &&
-        state.userImpactEntityIds === marked && JSON.stringify(state.appliedOverlay.find(p => p.id === idea.id) ?? state.suggestPanel.proposals.find(p => p.id === idea.id)) === expected;
+        state.userImpactEntityIds === marked && JSON.stringify(state.appliedOverlay.find(p => p.id === idea.id) ?? findPreviewProposal(state.messages, idea.id, state.suggestPanel)) === expected;
     };
     const timeout = window.setTimeout(() => controller.abort(), 60000);
     void (async () => {

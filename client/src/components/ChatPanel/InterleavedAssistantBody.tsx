@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { interleaveProposalsWithContent } from '../../lib/interleaveProposals';
 import type { EcologyHighlight, EcologyProposal } from '../../types/proposals';
 import { HighlightCards } from './HighlightCards';
@@ -25,6 +25,7 @@ interface InterleavedAssistantBodyProps {
   streaming?: boolean;
   /** Tighten margins when rendered inside the floating suggest panel. */
   flush?: boolean;
+  renderProposal?: (idea: EcologyProposal) => ReactNode;
 }
 
 /**
@@ -37,6 +38,7 @@ export function InterleavedAssistantBody({
   highlights = [],
   streaming = false,
   flush = false,
+  renderProposal,
 }: InterleavedAssistantBodyProps) {
   const { zh, easy } = useUiText();
   const size = easy ? 'lg' : 'md';
@@ -54,7 +56,7 @@ export function InterleavedAssistantBody({
       {segments.map((seg, i) => (
         <div key={`seg-${i}`} className="space-y-2">
           {seg.proposal ? (
-            <ProposalCard proposal={seg.proposal} details={strategyDetails(seg.markdown)} flush />
+            renderProposal ? renderProposal(seg.proposal) : <ProposalCard proposal={seg.proposal} details={strategyDetails(seg.markdown)} flush />
           ) : seg.markdown.trim() ? (
             streaming ? (
               <Markdown size={size}>{localizeHeadings(seg.markdown, zh)}</Markdown>

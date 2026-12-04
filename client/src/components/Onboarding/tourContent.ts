@@ -20,7 +20,45 @@ export const DECISION_TEXT: Record<ParticipantRole, string> = {
   clinician: 'Imagine Jordan is your patient. Explain how you would adjust the care plan, what is feasible in daily life, and what you would need to check first.',
 };
 
-export function getTourSteps(role: ParticipantRole, mode: UiMode, inStudy = false): TourStep[] {
+export function getTourSteps(role: ParticipantRole, mode: UiMode, inStudy = false, trial: 1 | 2 = 1): TourStep[] {
+  if (inStudy) return [
+    {
+      id: 'tool-welcome', phase: 'Meet the tool', title: 'Meet EcoCare',
+      body: 'EcoCare is a visualization and AI system that helps you explore how a life change affects care and consider possible responses.',
+      note: trial === 2
+        ? 'You are now considering a different situation. Read this event and make a new decision for it.'
+        : 'This is your first situation. Later, you will consider a different event using a text description.',
+    },
+    {
+      id: 'map', phase: 'Meet the tool', title: 'Explore people and connections',
+      body: 'Hover over a person, thing, or line to read about it. On a touch screen, tap it. Red rings mark affected items; broken lines mark interrupted connections.',
+      note: 'Click an item to include it in your AI questions. Click it again to remove it. You can try this now.',
+      target: '[data-tour="map"]',
+    },
+    {
+      id: 'layers', phase: 'Meet the tool', title: 'Take a closer look',
+      body: 'Click an empty part of a layer to open a row of larger cards. Scroll sideways to read them, then close the row to return to the map.',
+      note: 'The magnifying glass finds items. Key explains the map symbols. Both are in the bottom toolbar.',
+      target: '[data-tour="map"]',
+    },
+    {
+      id: 'ai', phase: 'Meet the tool', title: 'Ask the AI helper',
+      body: 'Type a question or choose a suggestion in the chat. Ask about what changed, possible responses, or their benefits and drawbacks. You can ask follow-up questions.',
+      note: 'AI can be wrong. Check what fits Jordan’s situation. Do not share private health details. This tool is not medical advice.',
+      target: '[data-tour="study-assistant"]',
+    },
+    {
+      id: 'ideas', phase: 'Your study task', title: 'Compare or write a decision',
+      body: 'Open Decisions at the top of the AI helper. Hover over an idea to preview changes on the map and see impact counts in its card. Expand it for details, or use it to select it. You can write your own decision or refine any option with the pencil. Minimize Decisions to return to your chat.',
+      note: 'The counts describe possible map changes, not proven results. You do not have to agree with the AI.',
+      target: '[data-tour="study-decisions"]',
+    },
+    {
+      id: 'finish', phase: 'Your study task', title: 'Use your selected decision',
+      body: 'When ready, choose Use the selected decision below. Your choice is copied into a text box where you can edit it. Then respond to 16 statements about that decision.',
+      note: DECISION_TEXT[role],
+    },
+  ];
   const easy = mode === 'easy';
   const steps: TourStep[] = [
     {
@@ -110,48 +148,7 @@ export function getTourSteps(role: ParticipantRole, mode: UiMode, inStudy = fals
       note: 'Opening or finishing this tour does not complete the study. Reopen Study & tool tour any time for these reminders.',
     },
   ];
-  if (!inStudy) return steps;
-  return [{
-    id: 'tool-welcome', phase: 'Meet the tool', title: 'Let’s explore EcoCare',
-    body: 'For this situation, you will use the interactive EcoCare map. This short tour shows you around before you explore.',
-    note: 'This is a research prototype, not medical advice. We are learning about the tool, not testing your knowledge.',
-  }, ...steps.slice(FIRST_TOOL_STEP).map(step => {
-    if (step.id === 'search') return {
-      ...step,
-      body: 'Select the magnifying glass at the bottom left of the map toolbar. Search for pharmacy, then clear the search to see the whole map again.',
-    };
-    if (step.id === 'event') return {
-      ...step,
-      body: 'Your assigned situation is already selected in the guide below the map. Read the situation, choose Continue to read about your point of view, then choose Explore the map. Review what has changed, then choose See affected items to look at the people and things involved. Red rings mark affected items; broken connections show where information may no longer get through.',
-      note: 'Your assigned situation and point of view stay the same during this task.',
-      target: '[data-tour="guide"]',
-    };
-    if (step.id === 'ai') return {
-      ...step,
-      body: 'The AI assistant stays open beside the map, or below it on a small screen. Type a question or choose a suggested question. Try asking about an item you selected, then ask a follow-up if the answer is unclear.',
-      target: '[data-tour="study-assistant"]',
-    };
-    if (step.id === 'ideas') return {
-      ...step,
-      body: 'Choose Consider a decision in the guide. Possible responses will load in a row below the map. Select Expand to read the steps and limits, or Use this idea to see its proposed changes on the map.',
-      target: '[data-tour="study-decide"]',
-    };
-    if (step.id === 'decision') return {
-      ...step,
-      points: ['Think aloud: say what you notice, what you wonder about, and why it matters.', 'Consider the options, what matters most, and what support or information is still missing.'],
-    };
-    if (step.id === 'finish') return {
-      ...step, title: 'When you are ready to decide',
-      body: 'Select an idea or save your own decision first. Then choose “Ready to make my decision” in the guide below the map. Your choice will be copied into the decision box. You can edit it, then answer the questions about this decision.',
-      points: ['You can return to EcoCare before you continue to the questions. Your edits will be kept.', 'The study page will take you to the next task or show when both tasks are complete.'],
-      note: 'You can pause this tour and reopen Tour at the top right of the map whenever you need it.',
-    };
-    return step;
-  }).flatMap(step => step.id === 'ideas' ? [step, {
-    id: 'own-idea', phase: 'Meet the tool' as const, title: 'Your own decision matters',
-    body: 'The first option is Your own decision. Select Write a decision to open it. Write what you would do and why, then select Use my own decision. You can still revise it in the next part of the study.',
-    target: '[data-tour="own-decision"], [data-tour="study-decide"]',
-  }] : [step])];
+  return steps;
 }
 
 export const SESSION_PHASES = [

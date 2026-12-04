@@ -370,7 +370,7 @@ export function EasyItemOverlay() {
 
   return (
     <div
-      className={`absolute ${positionCls} z-20 pointer-events-none max-w-[min(320px,calc(100%-1.5rem))]`}
+      className={`easy-item-overlay absolute ${positionCls} z-20 pointer-events-none max-w-[min(320px,calc(100%-1.5rem))]`}
     >
       <div className="pointer-events-auto relative rounded-2xl border border-stone-200 bg-white/95 shadow-lg backdrop-blur-sm pl-3.5 pr-10 pt-3 pb-3 max-h-[min(420px,calc(100vh-12rem))] overflow-y-auto scrollbar-thin">
         <button

@@ -5,7 +5,7 @@ import { useEcoStore } from '../../store/useEcoStore';
 import { useI18n } from '../../i18n';
 import { PARTICIPANT_ROLES, ROLE_PROFILES } from '../../lib/participantRoles';
 import { getTourSteps, MAP_FOCUS_STEPS, placeTourCard, SESSION_PHASES, visibleTourViewport, type TourRect } from './tourContent';
-import { studyWorkspace } from '../../lib/studyRuntime';
+import { studyWorkspace, studyTrial } from '../../lib/studyRuntime';
 import { useOnboardingStore } from './useOnboardingStore';
 import './onboarding.css';
 
@@ -58,7 +58,7 @@ function TourDialog() {
   const setMode = useEcoStore(s => s.setUiMode);
   const setLanguage = useEcoStore(s => s.setLanguage);
   const { step: savedStep, setStep, closeTour, finishTour, study } = useOnboardingStore();
-  const steps = useMemo(() => getTourSteps(role, mode, studyWorkspace), [role, mode]);
+  const steps = useMemo(() => getTourSteps(role, mode, studyWorkspace, studyTrial), [role, mode]);
   const index = Math.max(0, Math.min(Number.isInteger(savedStep) ? savedStep : 0, steps.length - 1));
   const step = steps[index];
   const shellHost = studyWorkspace && ['event', 'ideas', 'own-idea'].includes(step.id)
@@ -77,6 +77,7 @@ function TourDialog() {
   const [height, setHeight] = useState(500);
   const initialPanels = useRef({ helperOpen: useEcoStore.getState().helperOpen, guideOpen: useEcoStore.getState().guideOpen });
   const caseScenario = useEcoStore(s => s.patient.scenarios.find(sc => sc.id === study?.eventId));
+  const currentScenario = useEcoStore(s => s.patient.scenarios.find(sc => sc.id === s.activeScenarioId));
 
   useLayoutEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -215,6 +216,11 @@ function TourDialog() {
         <h2 ref={headingRef} id="tour-heading" tabIndex={-1}>{tr(step.title)}</h2>
         <div hidden={collapsed}>
         <p id="tour-description">{tr(step.body)}</p>
+        {step.id === 'tool-welcome' && currentScenario && <div className="tour-assignment">
+          <span>{tr(studyTrial === 2 ? 'A different situation' : 'Your first situation')}</span>
+          <strong>{tr(currentScenario.easyName ?? currentScenario.name)}</strong>
+          <p>{tr(currentScenario.easyStory ?? currentScenario.description)}</p>
+        </div>}
 
         {step.id === 'welcome' && <>
           <fieldset className="tour-role-picker"><legend>{tr('Your point of view')}</legend>

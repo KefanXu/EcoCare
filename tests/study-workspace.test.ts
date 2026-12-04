@@ -4,6 +4,11 @@ import { webcrypto } from 'node:crypto';
 import { readSelectedIdea } from '../client/src/components/Study/studyModel';
 import { manualRevision } from '../client/src/lib/decisionRefinement';
 import { attachDecisionAssessment, withoutAssessment } from '../client/src/lib/decisionAssessment';
+import { createElement, Fragment } from '../client/node_modules/react/index.js';
+import { renderToStaticMarkup } from '../client/node_modules/react-dom/server.node.js';
+import { MapPreviewContext } from '../client/src/store/MapPreviewContext';
+import type { EcologyProposal } from '../client/src/types/proposals';
+import { findPreviewProposal } from '../client/src/components/Overlay/findPreviewProposal';
 
 const saved = new Map<string, string>();
 const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) };
@@ -11,6 +16,97 @@ Object.defineProperty(globalThis, 'window', { value: { location: { search: '?stu
 Object.defineProperty(globalThis, 'sessionStorage', { value: storage, configurable: true });
 Object.defineProperty(globalThis, 'localStorage', { get: () => { throw new Error('Study must not use normal workspace storage'); }, configurable: true });
 const { useEcoStore: store } = await import('../client/src/store/useEcoStore');
+
+test('a study starts with compact guidance and sample questions only before its first conversation', async () => {
+  assert.equal(store.getState().guideOpen, false);
+  assert.equal(store.getState().hasStartedChat, false);
+  store.getState().addMessage({ id: 'first-question', role: 'user', content: 'Who could help Jordan?' });
+  assert.equal(store.getState().hasStartedChat, true);
+  store.getState().resetChat();
+  assert.equal(store.getState().messages.length, 0);
+  assert.equal(store.getState().hasStartedChat, true);
+  await store.persist.rehydrate();
+  assert.equal(store.getState().hasStartedChat, true);
+  assert.equal(store.getState().messages.length, 0);
+});
+
+test('requesting decision interpretation does not change the folded guide', () => {
+  store.getState().closeGuide();
+  store.getState().requestUserStrategy('Check local support');
+  assert.equal(store.getState().guideOpen, false);
+  store.getState().openGuide();
+  store.getState().requestUserStrategy('Check local support');
+  assert.equal(store.getState().guideOpen, true);
+  store.getState().reset();
+});
+
+test('chat-only decisions can be assessed and previewed without replacing the selected answer', () => {
+  store.getState().reset();
+  const selected = { id: 'selected-inline', title: 'Keep my plan', rationale: 'Ask about local support.' };
+  const candidate = { id: 'chat-inline', title: 'A chat suggestion', rationale: 'Check another option.' };
+  store.getState().finishSuggestStream({ content: '', proposals: [selected], highlights: [] });
+  store.getState().selectIdea(selected.id);
+  store.getState().addMessage({ id: 'inline-message', role: 'assistant', content: '', proposals: [candidate] });
+  const state = store.getState();
+  assert.equal(findPreviewProposal(state.messages, candidate.id, state.suggestPanel), candidate);
+  const reviewed = attachDecisionAssessment(candidate, {
+    explanation: 'A possibility to check.', benefits: ['Could help with access.'],
+    drawbacks: ['Availability is uncertain.'], checks: ['Ask about availability.'], steps: ['Contact the service.'],
+  }, 'inline-context');
+  store.getState().reviseIdea(candidate.id, reviewed);
+  const after = store.getState();
+  assert.deepEqual(findPreviewProposal(after.messages, candidate.id, after.suggestPanel), reviewed);
+  assert.equal(after.appliedOverlay[0].id, selected.id);
+  assert.equal(readSelectedIdea(storage, { id: 'test-session', role: 'caregiver' })?.id, selected.id);
+  store.getState().selectIdea(candidate.id);
+  assert.equal(store.getState().appliedOverlay[0].assessment?.explanation, reviewed.assessment?.explanation);
+  store.getState().reset();
+});
+
+test('map hover previews replace the selected effects without leaking into AI or saved responses', async () => {
+  const hooks = await import('../client/src/store/useEcoStore');
+  store.getState().reset();
+  const state = store.getState();
+  const scenario = state.patient.scenarios.find(s => s.id === state.activeScenarioId)!;
+  const selected: EcologyProposal = { id: 'selected-map', title: 'Selected', rationale: 'Keep this answer.', restoresEntityIds: [scenario.disruptsEntityIds[0]], restoresFlowIds: [scenario.breaksFlowIds[0]], addEntities: [{ tempId: 'temp-selected', label: 'Selected helper', category: 'stakeholder', layer: 'microsystem', description: 'Selected support.' }] };
+  const preview: EcologyProposal = { id: 'hover-map', title: 'Preview', rationale: 'Only a preview.', restoresEntityIds: [scenario.disruptsEntityIds[1]], restoresFlowIds: [scenario.breaksFlowIds[1]], addEntities: [{ tempId: 'temp-preview', label: 'Preview helper', category: 'stakeholder', layer: 'microsystem', description: 'Possible support.' }], addFlows: [{ source: 'temp-preview', target: 'patient', kind: 'communication', label: 'Checks in', content: 'Support needs', description: 'Possible check-ins.' }] };
+  store.getState().finishSuggestStream({ content: '', proposals: [selected, preview], highlights: [] });
+  store.getState().selectIdea(selected.id);
+  const before = store.getState();
+  const savedBefore = new Map(saved);
+  const snapshots: Record<string, { entities: string[]; flows: string[]; affected: string[]; broken: string[]; repaired: string[]; tags: [string, string][] }> = {};
+  function ReadMap({ name }: { name: string }) {
+    const patient = hooks.useEffectivePatient();
+    snapshots[name] = { entities: patient.entities.map(e => e.id), flows: patient.flows.map(f => f.id), affected: [...hooks.useDisruptedEntityIds()], broken: [...hooks.useBrokenFlowIds()], repaired: [...hooks.useRepairState().entityIds], tags: [...hooks.useOverlayTagMap()] };
+    return null;
+  }
+  // Render both contexts against the same persisted snapshot, as hydration would.
+  const initial = store.getInitialState();
+  const initialOverlay = initial.appliedOverlay;
+  initial.appliedOverlay = before.appliedOverlay;
+  try {
+    renderToStaticMarkup(createElement(Fragment, null,
+      createElement(MapPreviewContext.Provider, { value: preview }, createElement(ReadMap, { name: 'preview' })),
+      createElement(ReadMap, { name: 'assistant' }),
+      createElement(MapPreviewContext.Provider, { value: null }, createElement(ReadMap, { name: 'restored' })),
+    ));
+    assert.ok(snapshots.preview.entities.includes('temp-preview'));
+    assert.ok(!snapshots.preview.entities.includes('temp-selected'));
+    assert.ok(snapshots.preview.flows.includes('overlay-flow-hover-map-0'));
+    assert.ok(snapshots.preview.affected.includes(scenario.disruptsEntityIds[0]));
+    assert.ok(!snapshots.preview.affected.includes(scenario.disruptsEntityIds[1]));
+    assert.ok(snapshots.preview.broken.includes(scenario.breaksFlowIds[0]));
+    assert.ok(!snapshots.preview.broken.includes(scenario.breaksFlowIds[1]));
+    assert.deepEqual(snapshots.preview.repaired, [scenario.disruptsEntityIds[1]]);
+    assert.ok(snapshots.preview.tags.some(([id, tag]) => id === 'temp-preview' && tag === 'preview'));
+    assert.deepEqual(snapshots.restored, snapshots.assistant);
+    assert.ok(snapshots.assistant.entities.includes('temp-selected'));
+    assert.ok(!snapshots.assistant.entities.includes('temp-preview'));
+    assert.equal(store.getState(), before);
+    assert.deepEqual(saved, savedBefore);
+    assert.equal(readSelectedIdea(storage, { id: 'test-session', role: 'caregiver' })?.id, selected.id);
+  } finally { initial.appliedOverlay = initialOverlay; store.getState().reset(); }
+});
 
 test('revisions update every source and study import without selecting an unselected idea', () => {
   store.getState().reset();

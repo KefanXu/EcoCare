@@ -24,7 +24,7 @@ export const sharedQuestions: IntakeQuestion[] = [
 
 export const roleQuestions: Record<ParticipantRole, IntakeQuestion[]> = {
   patient: [
-    { id: 'conditionYears', text: 'How long have you been managing the long-term condition you are thinking about today?', options: duration },
+    { id: 'conditionYears', text: 'How long have you been managing diabetes?', options: duration },
     { id: 'patientConditions', text: 'Besides diabetes, do you manage any other long-term health conditions?', options: conditions },
     { id: 'careSupport', text: 'Who helps you with your day-to-day care?', multiple: true, exclusive: independent, options: ['Family or partner', 'Friends or neighbors', 'Health professionals', 'Paid care workers', 'Someone else', independent], describe: { option: 'Someone else', label: 'Someone else (relationship or role, not their name)' } },
   ],

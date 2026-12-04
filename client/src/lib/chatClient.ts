@@ -1,4 +1,5 @@
 import type { EcologyProposal } from '../types/proposals';
+import { beginAIRecord } from './studyResearch/capture';
 
 export interface ChatStreamHandlers {
   onDelta: (chunk: string) => void;
@@ -31,6 +32,23 @@ export async function fetchProposals(
 }
 
 export async function streamChat(
+  payload: ChatRequestPayload,
+  handlers: ChatStreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const recording = beginAIRecord(payload);
+  let status = 'interrupted';
+  let error: string | undefined;
+  try {
+    await streamChatResponse(payload, {
+      onDelta: chunk => { recording.delta(chunk); handlers.onDelta(chunk); },
+      onDone: () => { status = 'complete'; handlers.onDone(); },
+      onError: message => { status = 'error'; error = message; handlers.onError(message); },
+    }, signal);
+  } finally { recording.finish(signal?.aborted ? 'cancelled' : status, error); }
+}
+
+async function streamChatResponse(
   payload: ChatRequestPayload,
   handlers: ChatStreamHandlers,
   signal?: AbortSignal,

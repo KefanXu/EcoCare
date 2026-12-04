@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { studyMode, studyWorkspace, studyStorageKey, workspaceAssignment } from '../lib/studyRuntime';
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { MapPreviewContext } from './MapPreviewContext';
 import { samplePatient } from '../data/samplePatient';
 import type {
   Conflict,
@@ -104,6 +105,7 @@ interface EcoState {
   showLegend: boolean;
   showInformationFlows: boolean;
   messages: ChatMessage[];
+  hasStartedChat: boolean;
   isStreaming: boolean;
 
   /** A question queued from elsewhere in the UI (Easy guide, item card) for
@@ -419,11 +421,12 @@ export const useEcoStore = create<EcoState>()(
       showLegend: true,
       showInformationFlows: true,
       messages: [],
+      hasStartedChat: false,
       isStreaming: false,
       pendingChatPrompt: null,
       // Easy starts with the guide open and the AI helper closed (Standard does the reverse).
       helperOpen: false,
-      guideOpen: true,
+      guideOpen: !studyWorkspace,
       guideWidth: GUIDE_WIDTH_DEFAULT,
       studyAssistantWidth: null,
       setStudyAssistantWidth: (width) => set({ studyAssistantWidth: normalizeStudyAssistantWidth(width) }),
@@ -531,7 +534,7 @@ export const useEcoStore = create<EcoState>()(
           };
         }),
 
-      addMessage: (m) => set((s) => ({ messages: [...s.messages, m] })),
+      addMessage: (m) => set((s) => ({ messages: [...s.messages, m], hasStartedChat: s.hasStartedChat || m.role === 'user' })),
       appendToLast: (chunk) =>
         set((s) => {
           if (s.messages.length === 0) return s;
@@ -679,7 +682,7 @@ export const useEcoStore = create<EcoState>()(
             pendingUserStrategy: text.trim() || null,
             error: null,
           },
-          guideOpen: true,
+          guideOpen: studyWorkspace ? s.guideOpen : true,
         })),
       clearPendingUserStrategy: () =>
         set((s) => ({
@@ -960,6 +963,7 @@ export const useEcoStore = create<EcoState>()(
         participantRole: s.participantRole,
         guideWidth: s.guideWidth,
         ...(studyWorkspace ? { studyAssistantWidth: s.studyAssistantWidth, studyWorkspaceState: {
+          hasStartedChat: s.hasStartedChat,
           messages: s.messages.filter(message => !message.pending),
           appliedOverlay: s.appliedOverlay,
           userImpactEntityIds: s.userImpactEntityIds,
@@ -977,7 +981,7 @@ export const useEcoStore = create<EcoState>()(
           participantRole?: unknown;
           guideWidth?: unknown;
           studyAssistantWidth?: unknown;
-          studyWorkspaceState?: Pick<EcoState, 'messages' | 'appliedOverlay' | 'userImpactEntityIds' | 'suggestPanel'>;
+          studyWorkspaceState?: Pick<EcoState, 'messages' | 'appliedOverlay' | 'userImpactEntityIds' | 'suggestPanel'> & { hasStartedChat?: boolean };
         };
         const persistedPatient = p.patient;
         const mergedEntities = Array.isArray(persistedPatient?.entities)
@@ -1001,6 +1005,7 @@ export const useEcoStore = create<EcoState>()(
           ...current,
           ...(studyWorkspace ? { studyAssistantWidth: normalizeStudyAssistantWidth(p.studyAssistantWidth) } : {}),
           ...(studyWorkspace && p.studyWorkspaceState ? {
+            hasStartedChat: p.studyWorkspaceState.hasStartedChat === true || (Array.isArray(p.studyWorkspaceState.messages) && p.studyWorkspaceState.messages.some(m => m.role === 'user')),
             messages: Array.isArray(p.studyWorkspaceState.messages) ? p.studyWorkspaceState.messages : [],
             appliedOverlay: Array.isArray(p.studyWorkspaceState.appliedOverlay) ? p.studyWorkspaceState.appliedOverlay : [],
             userImpactEntityIds: Array.isArray(p.studyWorkspaceState.userImpactEntityIds) ? p.studyWorkspaceState.userImpactEntityIds : [],
@@ -1072,13 +1077,14 @@ function computeStrengthMap(ids: readonly string[], t: number): Map<string, numb
   return map;
 }
 
-/** Internal helper: the idea on the map (`preview` is kept for the hooks below and is always null). */
+/** A map-only preview replaces, rather than combines with, the selected idea. */
 function useActiveProposalSet(): {
   preview: EcologyProposal | null;
   applied: EcologyProposal[];
 } {
   const appliedOverlay = useEcoStore((s) => s.appliedOverlay);
-  return useMemo(() => ({ preview: null, applied: appliedOverlay }), [appliedOverlay]);
+  const preview = useContext(MapPreviewContext);
+  return useMemo(() => ({ preview, applied: preview ? [] : appliedOverlay }), [preview, appliedOverlay]);
 }
 
 /** Patient with proposal entities/flows merged in. New entities use their
@@ -1372,16 +1378,16 @@ export function useActiveConflicts(): Conflict[] {
 
 /** Lookup helper: which applied overlay (if any) resolved a given conflict. */
 export function useConflictResolvers(): Map<string, EcologyProposal> {
-  const applied = useEcoStore((s) => s.appliedOverlay);
+  const { preview, applied } = useActiveProposalSet();
   return useMemo(() => {
     const map = new Map<string, EcologyProposal>();
-    for (const p of applied) {
+    for (const p of preview ? [preview] : applied) {
       for (const id of p.resolvesConflictIds ?? []) {
         if (!map.has(id)) map.set(id, p);
       }
     }
     return map;
-  }, [applied]);
+  }, [preview, applied]);
 }
 
 /** The currently-active AI highlight (resolved from messages by id), or null. */

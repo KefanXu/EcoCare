@@ -6,12 +6,12 @@ import { completedIntake } from './fixtures/studyIntake';
 
 Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 const idea = { id: 'call', title: 'Call the clinic', rationale: 'Check what support is available.' };
-for (const first of ['EcoCare', 'static-image'] as const) {
+for (const first of ['EcoCare', 'text-description', 'static-image'] as const) {
   test(first + ' first: two different situations, decisions and complete surveys survive every resume and export', () => {
     let s = startSession('patient', 'lce-relocation', 'lce-insurance', 'en', first, 'random');
     s.intake = completedIntake('patient');
     s = advance(s);
-    const expected = first === 'EcoCare' ? ['EcoCare', 'static-image'] : ['static-image', 'EcoCare'];
+    const expected = first === 'EcoCare' ? ['EcoCare', 'text-description'] : [first, 'EcoCare'];
     const resume = () => { const loaded = parseSession(JSON.stringify(s)); assert.deepEqual(loaded, s); s = loaded!; };
     for (const trial of [0, 1] as const) {
       resume();
@@ -59,6 +59,7 @@ for (const first of ['EcoCare', 'static-image'] as const) {
 test('old drafts keep static-first order and historical edit flags; unknown orders cannot resume', () => {
   const legacy = startSession('caregiver', 'lce-insurance', 'lce-relocation', 'zh');
   delete legacy.firstCondition;
+  delete legacy.readingCondition;
   delete legacy.orderSource;
   legacy.phase = 'case';
   assert.deepEqual(parseSession(JSON.stringify(legacy)), legacy);

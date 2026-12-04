@@ -1,10 +1,24 @@
 export type StudyGuideStep = 1 | 2 | 3;
-export type StudyGuidePage = 1 | 2;
+export type StudyGuidePage = 1 | 2 | 3 | 4;
 export const STUDY_REVIEW_DECISION = 'ecocare:review-decision';
+export const STUDY_SHOW_CHAT = 'ecocare:show-chat';
+export const STUDY_DECISION_INSTRUCTIONS = [
+  { title: 'Compare', text: 'Open Decisions. Hover over an idea to preview the map. Expand it for benefits and drawbacks.' },
+  { title: 'Refine', text: 'Choose “Write a decision” to use your own words. Once saved, use the pencil and choose “With AI” to revise it.' },
+  { title: 'Choose', text: 'Select an idea, then use the selected decision below. You can edit it again next.' },
+] as const;
+
+export function guidePointerTarget(step: StudyGuideStep, page: StudyGuidePage) {
+  if (step === 3) return 'decisions';
+  if (step === 2 && page === 3) return 'editing';
+  if (step === 2 && page === 4) return 'assistant';
+  return null;
+}
 
 const GUIDE_PAGES: ReadonlyArray<{ step: StudyGuideStep; page: StudyGuidePage }> = [
   { step: 1, page: 1 }, { step: 1, page: 2 },
   { step: 2, page: 1 }, { step: 2, page: 2 },
+  { step: 2, page: 3 }, { step: 2, page: 4 },
   { step: 3, page: 1 },
 ];
 
@@ -20,7 +34,7 @@ export function guidePagination(step: StudyGuideStep, page: StudyGuidePage) {
 
 export function guideNextAction(step: StudyGuideStep, hasSelection: boolean, page: StudyGuidePage = 1) {
   if (step === 1) return page === 1 ? 'perspective' : 'explore';
-  if (step === 2) return page === 1 ? 'affected' : 'consider';
+  if (step === 2) return page === 1 ? 'affected' : page === 2 ? 'add' : page === 3 ? 'ai' : 'consider';
   return hasSelection ? 'review' : null;
 }
 

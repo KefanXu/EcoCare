@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { HeartCrack, Map as MapIcon, Users, Wrench } from 'lucide-react';
 import {
   useActiveConflicts,
@@ -20,12 +20,17 @@ import { SpeakButton } from '../common/SpeakButton';
 import { useUiText } from '../../lib/uiText';
 import { startRoleRequest } from '../../lib/roleRequest';
 import { ChatComposer } from './ChatComposer';
+import { NewChatButton } from './NewChatButton';
 
-export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' }) {
+export function ChatPanel({ variant = 'panel', renderDecision }: {
+  variant?: 'panel' | 'drawer';
+  renderDecision?: (idea: EcologyProposal) => ReactNode;
+}) {
   const basePatient = useEcoStore((s) => s.patient);
   const patient = useEffectivePatient();
   const selection = useEcoStore((s) => s.selection);
   const messages = useEcoStore((s) => s.messages);
+  const lastMessage = messages.at(-1);
   const isStreaming = useEcoStore((s) => s.isStreaming);
   const addMessage = useEcoStore((s) => s.addMessage);
   const appendToLast = useEcoStore((s) => s.appendToLast);
@@ -37,7 +42,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
   const setMessageContent = useEcoStore((s) => s.setMessageContent);
   const toggleSelection = useEcoStore((s) => s.toggleSelection);
   const clearSelection = useEcoStore((s) => s.clearSelection);
-  const resetChat = useEcoStore((s) => s.resetChat);
+  const hasStartedChat = useEcoStore(s => s.hasStartedChat);
   const appliedOverlay = useEcoStore((s) => s.appliedOverlay);
   const suggestPanel = useEcoStore((s) => s.suggestPanel);
   const discussIdeaId = useEcoStore((s) => s.discussIdeaId);
@@ -90,7 +95,8 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages]);
+  }, [lastMessage?.id, lastMessage?.content, lastMessage?.pending, lastMessage?.followUps]);
+
 
   // Send questions queued from elsewhere in the UI (Easy guide / item cards).
   useEffect(() => {
@@ -166,7 +172,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
   async function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isStreaming) return;
-    setInput('');
+    setInput(current => current.trim() === trimmed ? '' : current);
     const userMsg = { id: crypto.randomUUID(), role: 'user' as const, content: trimmed };
     const assistantMsg = {
       id: crypto.randomUUID(),
@@ -316,28 +322,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
               )}
             </div>
           </div>
-          {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={resetChat}
-              className={`shrink-0 rounded-full border border-stone-200/90 text-slate-500 hover:text-slate-800 hover:border-stone-300 bg-white/80 hover:bg-white transition ${
-                easy ? 'text-sm px-3.5 py-1.5 min-h-[44px]' : 'text-[12px] px-3 py-1.5'
-              }`}
-            >
-              {tr(easy ? 'Start a new chat' : 'Clear')}
-            </button>
-          )}
-        </div>
-      )}
-      {variant === 'drawer' && messages.length > 0 && (
-        <div className="px-4 py-2 border-b border-stone-200/60 flex justify-end shrink-0">
-          <button
-            type="button"
-            onClick={resetChat}
-            className="text-sm px-3.5 py-1.5 rounded-full border border-stone-200 text-slate-500 hover:border-stone-300 hover:text-slate-800 bg-white min-h-[40px] transition"
-          >
-            {tr(easy ? 'Start a new chat' : 'Clear')}
-          </button>
+          <NewChatButton />
         </div>
       )}
 
@@ -347,7 +332,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
           variant === 'drawer' ? 'px-4 py-4' : 'px-5 py-5'
         }`}
       >
-        {messages.length === 0 && easy && (
+        {messages.length === 0 && !hasStartedChat && easy && (
           <div className="text-base text-slate-700 leading-relaxed space-y-4">
             <p>
               {profile.intro}
@@ -373,7 +358,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
             </div>
           </div>
         )}
-        {messages.length === 0 && !easy && (
+        {messages.length === 0 && !hasStartedChat && !easy && (
           <div className="space-y-5">
             <p className="text-[15px] text-slate-600 leading-relaxed">
               {profile.intro}
@@ -418,6 +403,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
             </div>
           </div>
         )}
+        {messages.length === 0 && hasStartedChat && <p className="text-sm leading-relaxed text-slate-500">{tr('What would you like to explore next?')}</p>}
         {messages.map((m, idx) => {
           const isLastAssistant =
             m.role === 'assistant' && idx === messages.length - 1;
@@ -452,6 +438,7 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
                         proposals={proposals}
                         highlights={m.highlights}
                         streaming={!!m.pending}
+                        renderProposal={renderDecision}
                       />
                       {easy && !m.pending && m.content && (
                         <div className="mt-2">
@@ -492,25 +479,6 @@ export function ChatPanel({ variant = 'panel' }: { variant?: 'panel' | 'drawer' 
       </div>
 
       <div className="chat-composer-area space-y-2.5">
-        {easy && messages.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {quickQuestions.filter((q) => !q.needsScenario || !!scenario).map((q) => {
-              const Icon = q.icon;
-              return (
-                <button
-                  key={q.label}
-                  type="button"
-                  onClick={() => send(q.prompt)}
-                  disabled={isStreaming}
-                  className="inline-flex items-center gap-1.5 text-sm font-medium px-3 py-2 min-h-[40px] rounded-full border border-sky-200/80 bg-sky-50 text-sky-800 hover:border-sky-300 hover:bg-sky-100 disabled:opacity-50 transition"
-                >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden />
-                  {q.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
         <ChatComposer value={input} onChange={setInput} onSend={send} onStop={stopStreaming} streaming={isStreaming}
           placeholder={contextStrategies.length > 0
             ? tr(easy ? 'Ask more about this idea…' : 'Ask a follow-up about this strategy…')

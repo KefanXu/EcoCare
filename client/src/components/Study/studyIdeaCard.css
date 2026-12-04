@@ -1,0 +1,58 @@
+/* Decision details share the chat's scroll area; nothing is positioned over the map. */
+.study-compact-option.study-chat-decision, .study-chat-options .study-compact-option.study-chat-decision {
+  width: 100%; height: auto; min-height: 0; gap: 10px; padding: 14px;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.study-compact-option.study-chat-decision > h3 { min-height: 0; margin: 0; font-size: 16px; line-height: 1.4; -webkit-line-clamp: unset; }
+.study-compact-option.study-chat-decision > .study-chat-decision-rationale { flex: none; max-height: none; font-size: 14px; line-height: 1.55; -webkit-line-clamp: 3; }
+.study-chat-decision-footer { display: flex; flex-direction: column; gap: 8px; }
+.study-chat-decision .study-compact-actions { display: flex; gap: 6px; }
+.study-chat-decision .study-compact-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px 8px; border: 1px solid #d5e1dc; border-radius: 6px; font-size: 13px; }
+.study-chat-decision .study-compact-actions button[aria-expanded] svg { transition: transform 240ms ease; }
+.study-chat-decision .study-compact-actions button[aria-expanded=true] svg { transform: rotate(180deg); }
+.study-chat-decision :focus-visible { outline: 2px solid #168a76; outline-offset: 2px; }
+.study-chat-decision .study-inline-impact {
+  position: relative; inset: auto; z-index: auto; width: auto; max-width: none; max-height: none;
+  animation: none; transform: none; flex-shrink: 0;
+  display: grid; grid-template-rows: 0fr; min-width: 0; margin: -5px -14px;
+  border: 0; border-radius: 0; box-shadow: none; background: #fff;
+  opacity: 0; visibility: hidden;
+  transition: grid-template-rows 280ms cubic-bezier(.2,.75,.2,1), opacity 180ms ease, visibility 280ms ease, margin 280ms ease;
+}
+.study-chat-decision .study-inline-impact.is-visible { grid-template-rows: 1fr; margin-block: 0; opacity: 1; visibility: visible; }
+.study-chat-decision .study-compact-actions .study-idea-select { flex: 1; color: white; background: #167365; border-color: #167365; }
+.study-chat-decision .study-compact-actions .study-idea-select[aria-pressed=true] { color: #12695d; background: #eef8f3; border-color: #8bcab4; }
+.study-chat-decision .study-compact-actions .study-idea-select:hover { background: #125e53; color: white; }
+.study-inline-impact-clip { min-height: 0; overflow: hidden; }
+.study-inline-impact-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 12px 14px 8px; border-top: 1px solid #dfeae5; color: #536d63; font-size: 11px; line-height: 1.5; }
+.study-inline-impact-heading > span:first-child { color: #167365; font-weight: 600; }
+.study-inline-impact-heading strong { margin-left: 4px; font-size: 15px; color: #284e42; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.study-inline-impact-heading small { font-size: 12px; font-weight: 400; color: #647c73; }
+.study-inline-impact-progress { height: 4px; margin: 0 14px 12px; overflow: hidden; border-radius: 4px; background: #f8dce3; }
+.study-inline-impact-progress > span { display: block; height: 100%; background: #17ae82; transition: width 320ms ease; }
+.study-inline-impact .decision-preview { height: auto; }
+.study-inline-impact .decision-preview-summary { padding: 12px 14px; }
+.study-inline-impact .decision-preview-summary dl { gap: 12px; }
+.study-inline-impact .decision-preview-summary dl > div { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; }
+.study-inline-impact .decision-preview-summary dl > div + div { padding-left: 12px; }
+.study-inline-impact .decision-preview-summary dt { font-size: 12px; min-height: 0; }
+.study-chat-decision .study-inline-impact .decision-preview-summary p { display: flex; flex: none; max-height: none; -webkit-line-clamp: unset; margin: 10px 0 0; font-size: 11px; line-height: 1.5; color: #64796e; }
+.study-inline-impact .decision-preview-details { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 280ms cubic-bezier(.2,.75,.2,1), opacity 180ms ease, visibility 280ms ease; }
+.study-inline-impact.is-expanded .decision-preview-details { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.decision-preview-details-clip { min-height: 0; overflow: hidden; }
+.study-inline-impact .decision-assessment-preview { height: auto; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview [role=tablist] { gap: 8px; padding-inline: 12px; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview [role=tab] { flex: 1; justify-content: center; font-size: 12px; background: transparent; color: #64796e; border-color: transparent; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview [role=tab][aria-selected=true] { color: #167365; border-bottom-color: #167365; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview [role=tab]:hover { color: #125e53; background: #f5f8f6; }
+.study-inline-impact .decision-assessment-preview [role=tabpanel] { overflow: visible; padding: 14px; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview p { display: block; flex: none; max-height: none; -webkit-line-clamp: unset; color: #4a6056; }
+.study-chat-decision .study-inline-impact .decision-assessment-preview h3 { display: flex; min-height: 0; -webkit-line-clamp: unset; color: #314b40; font-size: 13px; }
+.study-inline-impact .decision-assessment-comparison { grid-template-columns: 1fr; gap: 18px; }
+.study-inline-impact .decision-assessment-comparison > section + section { padding: 0; border: 0; }
+.study-inline-impact .decision-assessment-preview li { font-size: 13px; line-height: 1.6; }
+.study-chat-decision .study-inline-impact button:focus-visible { outline-color: #168a76; outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .study-chat-decision .study-inline-impact, .study-inline-impact .decision-preview-details,
+  .study-inline-impact-progress > span, .study-chat-decision .study-compact-actions button svg { transition: none; }
+}

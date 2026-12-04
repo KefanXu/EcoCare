@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { RefineDecisionButton } from '../Idea/RefineDecisionButton';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MessageCircleQuestion, RefreshCw } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, MessageCircleQuestion, RefreshCw } from 'lucide-react';
 import {
   repairedByProposal,
   useEcoStore,
@@ -20,8 +20,9 @@ import { IdeaSteps } from '../Idea/IdeaSteps';
  * Easy-mode ideas list, shown inline under step 3 of the guide so getting and
  * choosing ideas reads as one continuous flow. Short, scannable cards.
  */
-export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetails, expandedId, controlsHost }: { horizontal?: boolean; leading?: ReactNode; onDiscuss?: () => void; onDetails?: (id: string) => void; expandedId?: string | null; controlsHost?: HTMLElement | null }) {
+export function EasyIdeasList({ horizontal = false, leading, onDiscuss, controlsHost, renderIdea, additionalIdeas = [] }: { horizontal?: boolean; leading?: ReactNode; onDiscuss?: () => void; controlsHost?: HTMLElement | null; renderIdea?: (idea: EcologyProposal) => ReactNode; additionalIdeas?: EcologyProposal[] }) {
   const { tr, trx } = useUiText();
+  const compact = Boolean(renderIdea);
   const basePatient = useEcoStore((s) => s.patient);
   const { runSuggest, runUserStrategy, scenario, panel } = useSuggestStrategies({ easy: true });
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -79,12 +80,13 @@ export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetail
   // Bring the top of the list into view when it appears and when ideas arrive.
   const hasIdeas = panel.proposals.length > 0;
   useEffect(() => {
-    if (!horizontal) revealElement(rootRef.current);
-  }, [hasIdeas, horizontal]);
+    if (!horizontal && !compact) revealElement(rootRef.current);
+  }, [hasIdeas, horizontal, compact]);
 
   const userIds = new Set(panel.userStrategyIds);
   const userProposals = panel.proposals.filter((p) => userIds.has(p.id));
-  const aiProposals = panel.proposals.filter((p) => !userIds.has(p.id));
+  const allIdeas = new Map([...additionalIdeas, ...panel.proposals].map(idea => [idea.id, idea]));
+  const aiProposals = [...allIdeas.values()].filter(p => !userIds.has(p.id));
 
   const scenarioName = tr(scenario?.easyName ?? scenario?.name ?? 'this event');
   const listenText =
@@ -115,13 +117,13 @@ export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetail
   </>;
 
   const horizontalControls = <div className="decision-row-controls">
-        <span aria-live="polite">{tr(onDetails ? panel.streaming ? 'Thinking of ideas…' : 'AI ideas are not medical advice.' : 'Your decision and AI suggestions')}</span>
-        <div>{actions}{([-1, 1] as const).map(direction => <button type="button" key={direction} className="map-panel-action disabled:opacity-30" disabled={direction === -1 ? !canScroll.previous : !canScroll.next} aria-label={tr(direction === -1 ? 'Previous options' : 'Next options')} title={tr(direction === -1 ? 'Previous options' : 'Next options')} onClick={() => rowRef.current?.scrollBy({ left: direction * ((rowRef.current.firstElementChild?.getBoundingClientRect().width ?? 340) + (onDetails ? 12 : 16)), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>{direction === -1 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>)}</div>
+        <span aria-live="polite">{tr(compact ? panel.streaming ? 'Thinking of ideas…' : 'AI ideas are not medical advice.' : 'Your decision and AI suggestions')}</span>
+        <div>{actions}{([-1, 1] as const).map(direction => <button type="button" key={direction} className="map-panel-action disabled:opacity-30" disabled={direction === -1 ? !canScroll.previous : !canScroll.next} aria-label={tr(direction === -1 ? 'Previous options' : 'Next options')} title={tr(direction === -1 ? 'Previous options' : 'Next options')} onClick={() => rowRef.current?.scrollBy({ left: direction * ((rowRef.current.firstElementChild?.getBoundingClientRect().width ?? 340) + (compact ? 12 : 16)), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>{direction === -1 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}</button>)}</div>
       </div>;
 
   return (
-    <div ref={rootRef} className={`flex flex-col scroll-mt-4 ${onDetails ? 'gap-1' : 'gap-3'}`}>
-      {horizontal ? controlsHost ? createPortal(horizontalControls, controlsHost) : horizontalControls : <div className="flex items-start gap-2 pt-1">
+    <div ref={rootRef} className={`flex flex-col scroll-mt-4 ${compact ? 'gap-1' : 'gap-3'}`}>
+      {horizontal ? controlsHost ? createPortal(horizontalControls, controlsHost) : horizontalControls : compact ? <div className="study-chat-options-controls"><span role="status">{tr(panel.streaming ? 'Thinking of ideas…' : 'AI ideas are not medical advice.')}</span><div>{actions}</div></div> : <div className="flex items-start gap-2 pt-1">
         <p className="flex-1 text-sm text-slate-600 leading-snug">
           {trx(
             'Ideas for coping with {event}. Tap “Use this idea” to see it on the map. Only one idea is on the map at a time.',
@@ -131,7 +133,7 @@ export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetail
         {actions}
       </div>}
 
-      {panel.streaming && !onDetails && (
+      {panel.streaming && !compact && (
         <div role="status" className="flex items-center gap-2.5 text-slate-500 py-3 justify-center text-sm">
           <span className="inline-block w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
           {tr('Thinking of ideas…')}
@@ -151,11 +153,11 @@ export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetail
         </div>
       )}
 
-      {horizontal ? <>
-        <div ref={rowRef} className="study-decision-row" role="region" aria-label={tr('Decision options')} tabIndex={0} onScroll={updateScroll}>
+      {horizontal || compact ? <>
+        <div ref={rowRef} className={horizontal ? 'study-decision-row' : 'study-chat-options-list'} role="region" aria-label={tr('Decision options')} tabIndex={horizontal ? 0 : undefined} onScroll={horizontal ? updateScroll : undefined}>
           {leading}
-          {!leading && userProposals.map(p => onDetails ? <CompactIdeaCard key={p.id} proposal={p} expanded={expandedId === p.id} onDetails={() => onDetails(p.id)} /> : <EasyIdeaCard key={p.id} proposal={p} index={1} yours basePatient={basePatient} onDiscuss={onDiscuss} />)}
-          {aiProposals.map((p, i) => onDetails ? <CompactIdeaCard key={p.id} proposal={p} expanded={expandedId === p.id} onDetails={() => onDetails(p.id)} /> : <EasyIdeaCard key={p.id} proposal={p} index={i + 1} basePatient={basePatient} onDiscuss={onDiscuss} />)}
+          {!leading && userProposals.map(p => renderIdea ? <div key={p.id}>{renderIdea(p)}</div> : <EasyIdeaCard key={p.id} proposal={p} index={1} yours basePatient={basePatient} onDiscuss={onDiscuss} />)}
+          {aiProposals.map((p, i) => renderIdea ? <div key={p.id}>{renderIdea(p)}</div> : <EasyIdeaCard key={p.id} proposal={p} index={i + 1} basePatient={basePatient} onDiscuss={onDiscuss} />)}
         </div>
       </> : <>
       {userProposals.length > 0 && (
@@ -190,20 +192,6 @@ export function EasyIdeasList({ horizontal = false, leading, onDiscuss, onDetail
       )}
     </div>
   );
-}
-
-function CompactIdeaCard({ proposal, expanded, onDetails }: { proposal: EcologyProposal; expanded: boolean; onDetails: () => void }) {
-  const { tr } = useUiText();
-  const selected = useEcoStore(s => s.appliedOverlay[0]?.id === proposal.id);
-  return <article id={`study-option-${proposal.id}`} className={`study-compact-option ${selected ? 'is-selected' : ''} ${expanded ? 'is-expanded' : ''}`} aria-label={proposal.title}>
-    <h3 title={proposal.title}>{proposal.title}</h3>
-    <p>{proposal.rationale}</p>
-    <div className="study-compact-actions">
-      <button type="button" className="study-idea-select" aria-pressed={selected} onClick={() => selected ? useEcoStore.getState().clearIdea() : useEcoStore.getState().selectIdea(proposal.id)}>{selected && <Check size={14} aria-hidden />}{tr(selected ? 'Selected' : 'Use this idea')}</button>
-      <RefineDecisionButton id={proposal.id} compact onOpen={() => { if (expanded) onDetails(); }} />
-      <button type="button" aria-expanded={expanded} aria-controls={expanded ? 'study-decision-expansion' : undefined} onClick={onDetails}>{tr(expanded ? 'Collapse' : 'Expand')}{expanded ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}</button>
-    </div>
-  </article>;
 }
 
 export function EasyIdeaCard({

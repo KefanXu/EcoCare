@@ -2,7 +2,7 @@ import { isParticipantRole, type ParticipantRole } from '../../lib/participantRo
 import { samplePatient } from '../../data/samplePatient';
 import { ZH_STUDY } from '../../i18n/zh/study';
 import { exportIntake, intakeComplete, validIntake, type IntakeAnswers } from './studyIntake';
-import { conditionAt, interactiveTrial, studySteps, type Condition, type OrderSource, type Phase } from './studyOrder';
+import { conditionAt, interactiveTrial, studySteps, type Condition, type ReadingCondition, type OrderSource, type Phase } from './studyOrder';
 export type { Phase } from './studyOrder';
 
 export const STUDY_KEY = 'ecocare.study.v1';
@@ -18,6 +18,7 @@ export interface StudySession {
   language: 'en' | 'zh';
   phase: Phase;
   firstCondition?: Condition; // Absent in historical static-first sessions.
+  readingCondition?: ReadingCondition; // Absent means the historical picture condition.
   orderSource?: OrderSource;
   intake?: IntakeAnswers; // Absent in sessions started before background questions were introduced.
   decisions: [string, string];
@@ -27,6 +28,7 @@ export interface StudySession {
   answers: [Partial<Record<number, Answer>>, Partial<Record<number, Answer>>];
   page: number;
   startedAt: string;
+  researchNoticeAcceptedAt?: string;
   transitions: { phase: Phase; at: string }[];
 }
 
@@ -55,10 +57,10 @@ export function questionnaire(role: ParticipantRole): string[] {
 export function validEvents(a: string, b: string) {
   return a !== b && [a, b].every(id => samplePatient.scenarios.some(sc => sc.id === id));
 }
-export function startSession(role: ParticipantRole, baseline: string, event: string, language: 'en' | 'zh', firstCondition: Condition = 'static-image', orderSource: OrderSource = 'researcher'): StudySession {
+export function startSession(role: ParticipantRole, baseline: string, event: string, language: 'en' | 'zh', firstCondition: Condition = 'text-description', orderSource: OrderSource = 'researcher'): StudySession {
   if (!isParticipantRole(role) || !validEvents(baseline, event)) throw new Error('Choose a role and two different events.');
   const now = new Date().toISOString();
-  return { version: 1, id: crypto.randomUUID(), role, baseline, event, language, firstCondition, orderSource, phase: 'intake', intake: {}, decisions: ['', ''], answers: [{}, {}], page: 0, startedAt: now, transitions: [{ phase: 'intake', at: now }] };
+  return { version: 1, id: crypto.randomUUID(), role, baseline, event, language, firstCondition, readingCondition: firstCondition === 'static-image' ? 'static-image' : 'text-description', orderSource, phase: 'intake', intake: {}, decisions: ['', ''], answers: [{}, {}], page: 0, startedAt: now, researchNoticeAcceptedAt: now, transitions: [{ phase: 'intake', at: now }] };
 }
 export function answered(value: unknown): value is Answer { return value === 'skip' || (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 5); }
 export function surveyComplete(answers: Partial<Record<number, Answer>>) { return Array.from({ length: 16 }, (_, i) => i + 1).every(i => answered(answers[i])); }
@@ -122,8 +124,10 @@ export function parseSession(raw: string | null): StudySession | null {
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
+    if (s.researchNoticeAcceptedAt !== undefined && (typeof s.researchNoticeAcceptedAt !== 'string' || !Number.isFinite(Date.parse(s.researchNoticeAcceptedAt)))) return null;
     if (s.version !== 1 || typeof s.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(s.id) || !isParticipantRole(s.role) || !validEvents(s.baseline, s.event)) return null;
-    if (s.firstCondition !== undefined && !['static-image', 'EcoCare'].includes(s.firstCondition)) return null;
+    if (s.firstCondition !== undefined && !['static-image', 'text-description', 'EcoCare'].includes(s.firstCondition)) return null;
+    if (s.readingCondition !== undefined && !['static-image', 'text-description'].includes(s.readingCondition)) return null;
     if (s.orderSource !== undefined && !['researcher', 'random'].includes(s.orderSource)) return null;
     const phases: Phase[] = [...studySteps(s.firstCondition).map(step => step.phase), 'complete'];
     if ((s.phase !== 'intake' && !phases.includes(s.phase)) || !['en', 'zh'].includes(s.language) || !Number.isInteger(s.page) || s.page < 0 || s.page > 3) return null;
@@ -151,9 +155,9 @@ export function parseSession(raw: string | null): StudySession | null {
 export function exportSession(s: StudySession) {
   return {
     ...s, exportedAt: new Date().toISOString(), status: s.phase === 'complete' ? 'complete' : 'in-progress',
-    firstCondition: s.firstCondition ?? 'static-image', orderSource: s.orderSource ?? 'legacy-fixed',
+    firstCondition: conditionAt(s.firstCondition, 0, s.readingCondition), orderSource: s.orderSource ?? 'legacy-fixed',
     backgroundQuestionnaire: exportIntake(s.role, s.intake, s.phase === 'intake', s.language),
     instrument: { source: 'Thesis_Proposal (18), Appendix B, Tables B.1-B.3', scoring: 'Raw responses only; no reverse scoring or total calculated.', translation: s.language === 'zh' ? 'Provisional Chinese translation; researcher review required.' : 'English proposal wording.', labels: RESPONSE_LABELS },
-    trials: [s.baseline, s.event].map((event, i) => ({ position: i + 1, event, condition: conditionAt(s.firstCondition, i), decision: s.decisions[i], items: questionnaire(s.role).map((text, j) => ({ number: j + 1, text, displayedText: s.language === 'zh' ? ZH_STUDY[text] : text, response: s.answers[i][j + 1] ?? null })) })),
+    trials: [s.baseline, s.event].map((event, i) => ({ position: i + 1, event, condition: conditionAt(s.firstCondition, i, s.readingCondition), decision: s.decisions[i], items: questionnaire(s.role).map((text, j) => ({ number: j + 1, text, displayedText: s.language === 'zh' ? ZH_STUDY[text] : text, response: s.answers[i][j + 1] ?? null })) })),
   };
 }

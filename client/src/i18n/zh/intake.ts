@@ -21,7 +21,7 @@ export const ZH_INTAKE: Record<string, string> = {
   'Before today, have you used an AI chat tool, such as ChatGPT?': '在今天之前，您使用过 ChatGPT 等 AI 聊天工具吗？',
   'No': '没有', 'Yes, but not for health or care': '用过，但没有用于健康或照护方面', 'Yes, including for health or care': '用过，也用于健康或照护方面', 'Not sure': '不确定',
   'Less than 1 year': '不足 1 年', '1–4 years': '1 至 4 年', '5–9 years': '5 至 9 年', '10 years or more': '10 年及以上', '10–19 years': '10 至 19 年', '20 years or more': '20 年及以上',
-  'How long have you been managing the long-term condition you are thinking about today?': '就您今天想到的慢性病而言，您管理它多久了？',
+  'How long have you been managing diabetes?': '您管理糖尿病多久了？',
   'Besides diabetes, do you manage any other long-term health conditions?': '除了糖尿病，您还需要管理其他慢性病吗？',
   'Yes, diabetes and at least one other condition': '是的，管理糖尿病和至少一种其他慢性病', 'No, diabetes only': '没有，只管理糖尿病', 'Diabetes is not part of this care': '我所管理或协助照护的疾病不包括糖尿病',
   'Who helps you with your day-to-day care?': '平时谁会帮助您管理健康？',

@@ -5,18 +5,18 @@ import { readStudyConfig } from '../client/src/lib/studyConfig';
 import { ZH } from '../client/src/i18n/zh';
 import { SESSION_PHASES } from '../client/src/components/Onboarding/tourContent';
 
-test('interactive study tour covers separate map actions and the new decision workspace', () => {
+test('concise study tour introduces EcoCare first and keeps actions interactive', () => {
   const steps = getTourSteps('patient', 'easy', true);
-  for (const id of ['layers', 'hover', 'flows', 'details', 'search', 'ai', 'ideas', 'own-idea']) {
+  assert.equal(steps.length, 6);
+  assert.match(steps[0].body, /visualization and AI system/);
+  for (const id of ['map', 'layers', 'ai', 'ideas']) {
     assert.ok(steps.find(s => s.id === id)?.target, `${id} must be an interactive step`);
   }
-  assert.match(steps.find(s => s.id === 'ideas')!.body, /row below the map/);
-  assert.match(steps.find(s => s.id === 'search')!.body, /bottom left/);
-  assert.match(steps.find(s => s.id === 'event')!.body, /choose Continue to read about your point of view/);
-  assert.match(steps.find(s => s.id === 'event')!.body, /choose See affected items/);
-  assert.match(steps.find(s => s.id === 'ideas')!.body, /Expand to read the steps and limits/);
-  assert.match(steps.find(s => s.id === 'own-idea')!.body, /Write a decision to open it/);
-  assert.match(steps.find(s => s.id === 'ai')!.body, /stays open/);
+  assert.match(steps.find(s => s.id === 'map')!.body, /Hover/);
+  assert.match(steps.find(s => s.id === 'ideas')!.body, /impact counts in its card/);
+  assert.match(steps.find(s => s.id === 'ideas')!.body, /Minimize Decisions to return to your chat/);
+  assert.match(steps.find(s => s.id === 'ideas')!.body, /write your own decision/);
+  assert.match(steps.find(s => s.id === 'ai')!.body, /follow-up/);
   assert.ok(steps.every(s => !s.note?.includes('Pause the tour to try')));
 });
 
@@ -60,9 +60,12 @@ test('integrated study tour starts at the tool and explains the on-page decision
       const steps = getTourSteps(role, mode, true);
       assert.equal(steps[0].id, 'tool-welcome');
       assert.equal(steps.some(s => ['welcome', 'session', 'ready'].includes(s.id)), false);
-      assert.match(steps.find(s => s.id === 'event')!.body, /already selected/);
-      assert.match(steps.find(s => s.id === 'finish')!.body, /Ready to make my decision/);
-      assert.match(steps.find(s => s.id === 'finish')!.body, /copied into the decision box/);
+      assert.match(steps[0].note!, /first situation/);
+      const second = getTourSteps(role, mode, true, 2);
+      assert.match(second[0].note!, /different situation/);
+      assert.ok(ZH[second[0].note!]);
+      assert.match(steps.find(s => s.id === 'finish')!.body, /Use the selected decision/);
+      assert.match(steps.find(s => s.id === 'finish')!.body, /copied into a text box/);
       assert.equal(new Set(steps.map(s => s.id)).size, steps.length);
       for (const step of steps) {
         for (const text of [step.title, step.body, step.note, ...(step.points ?? [])].filter(Boolean)) assert.ok(ZH[text!], `Missing study tour translation: ${text}`);

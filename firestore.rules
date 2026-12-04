@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    match /studySubmissions/{sessionId} {
+      function owner() { return signedIn() && resource.data.ownerUid == request.auth.uid; }
+      // An absent document can be checked for an idempotent first submission.
+      allow get: if signedIn() && (!exists(/databases/$(database)/documents/studySubmissions/$(sessionId)) || owner());
+      allow list, delete: if false;
+      allow create: if signedIn()
+        && sessionId.matches('^[a-zA-Z0-9-]{1,64}$')
+        && request.resource.data.keys().hasOnly(['schemaVersion', 'sessionId', 'ownerUid', 'participantCode', 'role', 'payloadHash', 'bytes', 'recordCount', 'chunkCount', 'status', 'createdAt', 'completedAt'])
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.sessionId == sessionId
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.participantCode is string
+        && request.resource.data.participantCode.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
+        && request.resource.data.role in ['patient', 'caregiver', 'clinician']
+        && request.resource.data.payloadHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.bytes is int && request.resource.data.bytes > 0 && request.resource.data.bytes <= 72000000
+        && request.resource.data.recordCount is int && request.resource.data.recordCount >= 0
+        && request.resource.data.chunkCount is int && request.resource.data.chunkCount > 0 && request.resource.data.chunkCount <= 400
+        && request.resource.data.status == 'uploading'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.completedAt == null;
+      allow update: if owner() && resource.data.status == 'uploading'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'completedAt'])
+        && request.resource.data.status == 'complete'
+        && request.resource.data.completedAt == request.time;
+
+      match /chunks/{chunkId} {
+        function submission() { return get(/databases/$(database)/documents/studySubmissions/$(sessionId)).data; }
+        function ownsSubmission() { return signedIn() && submission().ownerUid == request.auth.uid; }
+        allow get: if ownsSubmission();
+        allow list, delete: if false;
+        allow create: if ownsSubmission() && submission().status == 'uploading'
+          && chunkId.matches('^[0-9]{4}$')
+          && request.resource.data.keys().hasOnly(['index', 'json'])
+          && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < submission().chunkCount
+          && request.resource.data.json is string && request.resource.data.json.size() <= 180000;
+        // A retry may only resend exactly the same chunk, never replace data.
+        allow update: if ownsSubmission() && submission().status == 'uploading' && request.resource.data == resource.data;
+      }
+    }
+  }
+}

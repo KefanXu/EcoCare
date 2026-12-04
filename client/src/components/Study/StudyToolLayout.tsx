@@ -4,7 +4,7 @@ import { studyAssistantLayout } from '../../lib/studyAssistantSizing';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useUiText } from '../../lib/uiText';
 
-/** Resize the grid itself so the map and assistant never overlap. */
+/** Reserve the initial map framing while allowing zoomed artwork behind the assistant. */
 export function StudyToolLayout({ children, assistant }: { children: ReactNode; assistant: ReactNode }) {
   const { tr } = useUiText();
   const preferred = useEcoStore(s => s.studyAssistantWidth);

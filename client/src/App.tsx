@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { studyWorkspace } from './lib/studyRuntime';
 import { ChevronDown, ClipboardList, Layers, List, Orbit, RotateCcw, Search, Sparkles, X } from 'lucide-react';
 import { ChatPanel } from './components/ChatPanel/ChatPanel';
+import { NewChatButton } from './components/ChatPanel/NewChatButton';
 import { EcoLandscape } from './components/EcoLandscape/EcoLandscape';
 import { EntityDetail } from './components/EntityDetail/EntityDetail';
 import { Legend } from './components/Legend/Legend';
@@ -258,7 +259,7 @@ export default function App() {
         )}</>}
 
       <EcoLandscape viewMode={viewMode} />
-      <ActiveIdeaCard />
+      {!studyWorkspace && <ActiveIdeaCard />}
       <OverlayBanner />
       {!studyWorkspace && <SuggestSolutionsPanel key={roleRevision} />}
 
@@ -543,7 +544,7 @@ function AssistantOverlay({
               : tr('{role} perspective', { role: profile.label })}
           </div>
         </div>
-        {mobile ? (
+        <div className="flex items-center gap-1"><NewChatButton />{mobile ? (
           <button
             type="button"
             onClick={onClose}
@@ -563,7 +564,7 @@ function AssistantOverlay({
           >
             <X className="w-4 h-4" aria-hidden />
           </button>
-        )}
+        )}</div>
       </div>
       <div className="flex-1 min-h-0">
         <ChatPanel variant="drawer" />

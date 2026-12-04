@@ -891,7 +891,7 @@ export function EcoLandscape({ viewMode }: { viewMode: 'ring' | 'row' }) {
             const midX = (s.x + t.x) / 2;
             const midY = (s.y + t.y) / 2;
             return (
-              <g key={flow.id} style={{ cursor: 'pointer' }}>
+              <g key={flow.id} data-research-id={`flow:${flow.id}`} aria-label={flow.label} style={{ cursor: 'pointer' }}>
                 <path
                   d={path}
                   fill="none"
@@ -1283,6 +1283,7 @@ function EntityNode({
       role="button"
       tabIndex={0}
       aria-label={shownLabel}
+      data-research-id={`entity:${p.id}`}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -1690,6 +1691,7 @@ function PatientCenter({
       role="button"
       tabIndex={0}
       aria-label={label}
+      data-research-id="entity:patient"
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
