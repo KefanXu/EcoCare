@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useEcoStore } from '../../store/useEcoStore';
+import { useEcoStore, useReportedPatient } from '../../store/useEcoStore';
 import { FLOW_LABEL, type FlowKind } from '../../types/ecology';
 import { classifyItem } from '../../lib/classifyClient';
 import { useUiText } from '../../lib/uiText';
@@ -12,7 +12,7 @@ export function FlowForm() {
   const form = useEcoStore((s) => s.flowForm);
   const close = useEcoStore((s) => s.closeFlowForm);
   const addFlow = useEcoStore((s) => s.addFlow);
-  const patient = useEcoStore((s) => s.patient);
+  const patient = useReportedPatient();
   const { tr, easy } = useUiText();
 
   const [step, setStep] = useState<Step>('input');

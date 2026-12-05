@@ -1,5 +1,6 @@
 import type { EntityCategory, FlowKind, Layer } from '../types/ecology';
 import { useEcoStore } from '../store/useEcoStore';
+import { studyAIAllowed } from './personalStudyRuntime';
 
 /** Lets the server write AI descriptions in the interface language. */
 function withLanguage<T extends object>(payload: T) {
@@ -30,6 +31,7 @@ export async function classifyItem(
   payload: ClassifyRequest,
   signal?: AbortSignal,
 ): Promise<ClassifyEntitySuggestion | ClassifyFlowSuggestion | null> {
+  if (!studyAIAllowed()) return null;
   try {
     const res = await fetch('/api/classify', {
       method: 'POST',
@@ -71,6 +73,7 @@ export async function suggestFlowsForEntity(
   payload: SuggestFlowsRequest,
   signal?: AbortSignal,
 ): Promise<SuggestFlow[] | null> {
+  if (!studyAIAllowed()) return null;
   try {
     const res = await fetch('/api/suggest-flows', {
       method: 'POST',

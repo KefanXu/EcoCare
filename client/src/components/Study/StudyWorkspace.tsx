@@ -1,7 +1,7 @@
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert, FileText, GitBranch, Heart, Info, Map, MessageCircle, PanelBottomClose, PanelBottomOpen, PenLine, Plus, Stethoscope, Unplug, Users } from 'lucide-react';
-import { useActiveScenario, useBrokenFlowIds, useDisruptedEntityIds, useEcoStore } from '../../store/useEcoStore';
+import { useActiveScenario, useBrokenFlowIds, useDisruptedEntityIds, useEcoStore, useReportedPatient } from '../../store/useEcoStore';
 import { useUiText } from '../../lib/uiText';
 import { ChatPanel } from '../ChatPanel/ChatPanel';
 import { EasyIdeasList } from '../EasyGuide/EasyIdeasList';
@@ -20,14 +20,23 @@ import { decisionText } from '../../lib/decisionRefinement';
 import { MapPreviewContext } from '../../store/MapPreviewContext';
 import { useWorkspaceRecording } from '../../lib/studyResearch/useStudyRecording';
 import { findPreviewProposal } from '../Overlay/findPreviewProposal';
+import { personalStudy, studyAIAllowed } from '../../lib/personalStudyRuntime';
 
 /** The shell hosts the guide while this workspace retains its live map state. */
 export function StudyWorkspace({ map }: { map: ReactNode }) {
   useWorkspaceRecording();
   const { tr, profile, easy, role } = useUiText();
+  const aiAllowed = studyAIAllowed();
+  const decisionInstructions = aiAllowed ? STUDY_DECISION_INSTRUCTIONS : [
+    { title: 'Explore', text: 'Look through the map and check what fits your experience.' },
+    { title: 'Write', text: 'Open Decisions and choose Write a decision. Explain your choice in your own words.' },
+    { title: 'Choose', text: 'Select your decision. You can use the pencil to revise it before continuing.' },
+  ];
   const scenario = useActiveScenario();
-  const patient = useEcoStore(s => s.patient);
+  const patient = useReportedPatient();
   const affected = useDisruptedEntityIds();
+  const reportedEvent = personalStudy()?.events.find(event => event.id === scenario?.id);
+  const guideAffected = reportedEvent ? new Set(reportedEvent.impacts.map(impact => impact.factorId)) : affected;
   const broken = useBrokenFlowIds();
   const selection = useEcoStore(s => s.selection);
   const guideOpen = useEcoStore(s => s.guideOpen);
@@ -126,21 +135,21 @@ export function StudyWorkspace({ map }: { map: ReactNode }) {
   const story = scenario ? tr(easy ? scenario.easyStory ?? scenario.description : scenario.description) : '';
   const action = guideNextAction(step, Boolean(selected), page);
   const pagination = guidePagination(step, page);
-  const actionLabel = action === 'perspective' ? 'Continue' : action === 'explore' ? 'Explore the map' : action === 'affected' ? 'Look more closely' : action === 'add' ? 'Add to the map' : action === 'ai' ? 'Try the AI helper' : action === 'consider' ? 'Consider a decision' : 'Use the selected decision';
-  const caution = tr('AI suggestions may be wrong. Check what fits Jordan’s situation.');
-  const affectedText = tr(affected.size === 1 ? '{n} thing is affected by this event' : '{n} things are affected by this event', { n: affected.size });
+  const actionLabel = action === 'perspective' ? 'Continue' : action === 'explore' ? 'Explore the map' : action === 'affected' ? 'Look more closely' : action === 'add' ? 'Add to the map' : action === 'ai' ? aiAllowed ? 'Try the AI helper' : 'Check your information' : action === 'consider' ? 'Consider a decision' : 'Use the selected decision';
+  const caution = tr(!aiAllowed ? 'AI is off for this session. Tell your researcher if anything needs correcting.' : personalStudy() ? 'AI suggestions may be wrong. Check what fits the care information you shared.' : 'AI suggestions may be wrong. Check what fits Jordan’s situation.');
+  const affectedText = tr(guideAffected.size === 1 ? '{n} thing is affected by this event' : '{n} things are affected by this event', { n: guideAffected.size });
   const brokenText = tr(broken.size === 1 ? '{n} connection is broken.' : '{n} connections are broken.', { n: broken.size });
-  const mapSymbols = tr('On the map, affected things have a red ring. Broken connections have a red ✕.');
+  const mapSymbols = tr(reportedEvent ? 'Red rings mark reported difficulties. Other changes and uncertainties are described in the item details. Broken lines mark connections reported as stopped.' : 'On the map, affected things have a red ring. Broken connections have a red ✕.');
   const pageTitle = step === 1
     ? page === 1 ? tr(scenario?.easyName ?? scenario?.name ?? '') : tr('Your point of view')
-    : page === 1 ? tr('What has changed?') : page === 2 ? tr('Look more closely') : page === 3 ? tr('Add what may be missing') : tr('Explore with the AI helper');
+    : page === 1 ? tr('What has changed?') : page === 2 ? tr('Look more closely') : page === 3 ? tr('Add what may be missing') : tr(aiAllowed ? 'Explore with the AI helper' : 'Check your information');
   const inspectInstruction = tr('Hover over a person, thing, or line to learn about it. Click a layer to see its items up close.');
   const addInstruction = tr('Use the menu at the bottom of the map to add a person, thing, or connection that is missing.');
-  const aiInstruction = tr('Select an item on the map. In the AI helper, type a question about it or try the question below.');
+  const aiInstruction = tr(aiAllowed ? 'Select an item on the map. In the AI helper, type a question about it or try the question below.' : 'Check the people, resources, and changes on your map. Tell your researcher about anything missing or uncertain before describing your decision.');
   const aiCaution = tr('AI can be wrong. Check its answers against the situation.');
-  const aiQuestion = tr('What could help Jordan in this situation, and what should I check first?');
-  const affectedEntities = patient.entities.filter(entity => affected.has(entity.id));
-  const spokenText = step === 3 ? STUDY_DECISION_INSTRUCTIONS.map(item => `${tr(item.title)}. ${tr(item.text)}`).join(' ') : step === 1
+  const aiQuestion = tr(personalStudy() ? 'Help me understand this situation and the decision involved. What should I check?' : 'What could help Jordan in this situation, and what should I check first?');
+  const affectedEntities = patient.entities.filter(entity => guideAffected.has(entity.id));
+  const spokenText = step === 3 ? decisionInstructions.map(item => `${tr(item.title)}. ${tr(item.text)}`).join(' ') : step === 1
     ? page === 1 ? story : `${profile.focus}. ${caution}`
     : page === 1 ? `${affectedText}. ${brokenText} ${mapSymbols}`
       : page === 2 ? `${inspectInstruction} ${affectedEntities.map(entity => tr(easy ? entity.easyLabel ?? entity.label : entity.label)).join(', ')}`
@@ -202,7 +211,7 @@ export function StudyWorkspace({ map }: { map: ReactNode }) {
 
   const compactInstruction = step === 1 ? page === 1 ? story : profile.focus
     : step === 2 ? page === 1 ? mapSymbols : page === 2 ? inspectInstruction : page === 3 ? addInstruction : aiInstruction
-    : tr('Compare ideas, write your own, or refine a decision with AI.');
+    : tr(aiAllowed ? 'Compare ideas, write your own, or refine a decision with AI.' : 'Write your own decision. You can revise it after exploring the map.');
   const guide = <section className={`study-guide-shell${guideOpen ? '' : ' is-collapsed'}`} data-tour="guide" aria-label={tr('Explore and decide')}>
       <h1 className="sr-only" tabIndex={-1}>{tr('Explore and decide')}</h1>
       <div className="study-guide-collapsed" hidden={guideOpen}>
@@ -257,7 +266,7 @@ export function StudyWorkspace({ map }: { map: ReactNode }) {
             </>}
             {step === 2 && page === 1 && <>
               <div className="study-impact-summary" role="status">
-                <div><span className="study-impact-icon"><CircleAlert size={22} aria-hidden /></span><strong>{affected.size}</strong><span>{tr('Affected items')}</span></div>
+                <div><span className="study-impact-icon"><CircleAlert size={22} aria-hidden /></span><strong>{guideAffected.size}</strong><span>{tr(reportedEvent ? 'Items with reported changes' : 'Affected items')}</span></div>
                 <div><span className="study-impact-icon"><Unplug size={22} aria-hidden /></span><strong>{broken.size}</strong><span>{tr('Broken connections')}</span></div>
               </div>
               <p className="study-guide-note">{mapSymbols}</p>
@@ -269,7 +278,7 @@ export function StudyWorkspace({ map }: { map: ReactNode }) {
                 const state = useEcoStore.getState();
                 state.clearSelection(); state.toggleSelection({ id: entity.id, kind: 'entity' }); state.pingOnMap([entity.id]);
               }}><span className="study-affected-icon">{createElement(iconFor(entity.id, entity.category), { size: 19, 'aria-hidden': true })}</span><span>{tr(easy ? entity.easyLabel ?? entity.label : entity.label)}</span>{selection.some(s => s.kind === 'entity' && s.id === entity.id) && <Check className="study-affected-check" size={18} aria-hidden />}</button>)}</div>
-              {affectedEntities.length === 0 && <p className="study-guide-note">{tr('No items are currently affected.')}</p>}
+              {affectedEntities.length === 0 && <p className="study-guide-note">{tr(reportedEvent ? 'No affected items were marked in the report. Tell the researcher if anything is missing.' : 'No items are currently affected.')}</p>}
             </>}
             {step === 2 && page === 3 && <>
               <p>{addInstruction}</p>
@@ -280,17 +289,17 @@ export function StudyWorkspace({ map }: { map: ReactNode }) {
             </>}
             {step === 2 && page === 4 && <>
               <p>{aiInstruction}</p>
-              <div className="study-guide-tools study-guide-ai-prompt"><button type="button" onClick={() => {
+              {aiAllowed && <div className="study-guide-tools study-guide-ai-prompt"><button type="button" onClick={() => {
                 useEcoStore.getState().requestChatPrompt(aiQuestion);
                 discuss();
-              }}><MessageCircle size={19} aria-hidden /><span>{aiQuestion}</span><ArrowRight size={17} aria-hidden /></button></div>
-              <p className="study-guide-ai-caution"><Info size={15} aria-hidden />{aiCaution}</p>
+              }}><MessageCircle size={19} aria-hidden /><span>{aiQuestion}</span><ArrowRight size={17} aria-hidden /></button></div>}
+              <p className="study-guide-ai-caution"><Info size={15} aria-hidden />{aiAllowed ? aiCaution : caution}</p>
             </>}
           </div>
         </article>}
         {step === 3 && selected && <span className="sr-only" role="status">{tr('One decision selected')}</span>}
         {step === 3 && <ol className="study-decision-instructions" aria-label={tr('How to choose a decision')}>
-          {STUDY_DECISION_INSTRUCTIONS.map((item, index) => { const Icon = [Map, PenLine, Check][index]; return <li key={item.title}><span className="study-instruction-icon"><Icon size={19} aria-hidden /></span><div><strong>{tr(item.title)}</strong><p>{tr(item.text)}</p></div></li>; })}
+          {decisionInstructions.map((item, index) => { const Icon = [Map, PenLine, Check][index]; return <li key={item.title}><span className="study-instruction-icon"><Icon size={19} aria-hidden /></span><div><strong>{tr(item.title)}</strong><p>{tr(item.text)}</p></div></li>; })}
         </ol>}
       </div>
       </div>

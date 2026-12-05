@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { studyMode, studyWorkspace, studyStorageKey, workspaceAssignment } from '../lib/studyRuntime';
+import { studyMode, studyWorkspace, studyTrial, studyStorageKey, workspaceAssignment } from '../lib/studyRuntime';
 import { useContext, useMemo } from 'react';
 import { MapPreviewContext } from './MapPreviewContext';
 import { samplePatient } from '../data/samplePatient';
+import { personalMap } from '../lib/personalStudyRuntime';
+import { eventPatient } from '../lib/eventPatient';
 import type {
   Conflict,
   EcoEntity,
@@ -21,6 +23,7 @@ import { ZH } from '../i18n/zh';
 import { normalizeStudyAssistantWidth } from '../lib/studyAssistantSizing';
 
 export type OverlayTag = 'preview' | 'applied' | 'restored' | 'removed';
+const seedPatient = personalMap(studyTrial) ?? samplePatient;
 
 /** UI presentation mode. `standard` is the original dense design; `easy` is the accessible, plain-language variant. */
 export type UiMode = 'standard' | 'easy';
@@ -373,7 +376,7 @@ interface PersistedShape {
 export const useEcoStore = create<EcoState>()(
   persist(
     (set, get) => ({
-      patient: samplePatient,
+      patient: seedPatient,
       participantRole: workspaceAssignment?.role ?? 'patient',
       roleRevision: 0,
       roleWorkspaces: {},
@@ -815,6 +818,7 @@ export const useEcoStore = create<EcoState>()(
           patient: {
             ...s.patient,
             entities: s.patient.entities.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+            scenarios: s.patient.scenarios.map(sc => ({ ...sc, ...(sc.addsEntities ? { addsEntities: sc.addsEntities.map(e => e.id === id ? { ...e, ...patch } : e) } : {}) })),
           },
         })),
       removeEntity: (id) =>
@@ -823,6 +827,7 @@ export const useEcoStore = create<EcoState>()(
             ...s.patient,
             entities: s.patient.entities.filter((e) => e.id !== id),
             flows: s.patient.flows.filter((f) => f.source !== id && f.target !== id),
+            scenarios: s.patient.scenarios.map(sc => ({ ...sc, ...(sc.addsEntities ? { addsEntities: sc.addsEntities.filter(e => e.id !== id) } : {}), ...(sc.addsFlows ? { addsFlows: sc.addsFlows.filter(f => f.source !== id && f.target !== id) } : {}) })),
           },
           selection: s.selection.filter(
             (sel) =>
@@ -836,7 +841,8 @@ export const useEcoStore = create<EcoState>()(
         })),
       addFlow: (input) => {
         const state = get();
-        const ids = new Set(state.patient.entities.map((e) => e.id));
+        const currentPatient = eventPatient(state.patient, state.simulationTime > 0 ? state.patient.scenarios.find(sc => sc.id === state.activeScenarioId) : null);
+        const ids = new Set(currentPatient.entities.map((e) => e.id));
         if (!ids.has(input.source) || !ids.has(input.target)) {
           return { ok: false, error: 'Unknown source or target entity.' };
         }
@@ -854,6 +860,7 @@ export const useEcoStore = create<EcoState>()(
           patient: {
             ...s.patient,
             flows: s.patient.flows.filter((f) => f.id !== id),
+            scenarios: s.patient.scenarios.map(sc => ({ ...sc, ...(sc.addsFlows ? { addsFlows: sc.addsFlows.filter(f => f.id !== id) } : {}) })),
           },
           selection: s.selection.filter((sel) => !(sel.kind === 'flow' && sel.id === id)),
           hoveredFlowId: s.hoveredFlowId === id ? null : s.hoveredFlowId,
@@ -861,7 +868,7 @@ export const useEcoStore = create<EcoState>()(
       resetEcology: () =>
         set((s) => ({
           refiningIdeaId: null,
-          patient: samplePatient,
+          patient: seedPatient,
           roleRevision: s.roleRevision + 1,
           roleWorkspaces: {},
           selection: [],
@@ -1090,8 +1097,15 @@ function useActiveProposalSet(): {
 /** Patient with proposal entities/flows merged in. New entities use their
  * `tempId` as their id; new flows get a synthetic id `overlay-flow-<pid>-<i>`.
  * Removals from active overlays are filtered out (session what-if only). */
+export function useReportedPatient(): Patient {
+  const base = useEcoStore((s) => s.patient);
+  const scenario = useActiveScenario();
+  const eventStarted = useEcoStore((s) => s.simulationTime > 0);
+  return useMemo(() => eventPatient(base, eventStarted ? scenario : null), [base, scenario, eventStarted]);
+}
+
 export function useEffectivePatient(): Patient {
-  const patient = useEcoStore((s) => s.patient);
+  const patient = useReportedPatient();
   const { preview, applied } = useActiveProposalSet();
 
   return useMemo(() => {

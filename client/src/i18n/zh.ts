@@ -9,6 +9,7 @@ import { ZH_SUBMISSION } from './zh/submission';
 import { ZH_INTAKE } from './zh/intake';
 import { ZH_REFINEMENT } from './zh/refinement';
 import { ZH_ASSESSMENT } from './zh/assessment';
+import { ZH_PERSONAL_STUDY } from './zh/personalStudy';
 
 /** Simplified Chinese, keyed by the exact English text used in the code. */
 export const ZH: Record<string, string> = {
@@ -23,4 +24,5 @@ export const ZH: Record<string, string> = {
   ...ZH_SUBMISSION,
   ...ZH_REFINEMENT,
   ...ZH_ASSESSMENT,
+  ...ZH_PERSONAL_STUDY,
 };

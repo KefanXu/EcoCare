@@ -1,7 +1,9 @@
 import { FLOW_LABEL, LAYER_ORDER, type FlowKind, type LCE, type Patient } from '../../types/ecology';
+import { eventPatient } from '../../lib/eventPatient';
 
 /** Keep the reading condition in sync with the facts available in the map. */
 export function textCase(patient: Patient, scenario: LCE) {
+  patient = eventPatient(patient, scenario);
   const flows = patient.flows.map(flow => ({
     ...flow,
     sourceEntity: patient.entities.find(entity => entity.id === flow.source)!,

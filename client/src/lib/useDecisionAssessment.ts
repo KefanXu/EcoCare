@@ -4,6 +4,7 @@ import type { DecisionAssessment, EcologyProposal } from '../types/proposals';
 import { buildChatContext } from './chatContext';
 import { attachDecisionAssessment, withoutAssessment } from './decisionAssessment';
 import { findPreviewProposal } from '../components/Overlay/findPreviewProposal';
+import { studyAIAllowed } from './personalStudyRuntime';
 
 export function useDecisionAssessment(idea: EcologyProposal) {
   const patient = useEcoStore(s => s.patient);
@@ -19,6 +20,7 @@ export function useDecisionAssessment(idea: EcologyProposal) {
   const assessment = idea.assessment?.contextKey === contextKey ? idea.assessment : undefined;
 
   useEffect(() => {
+    if (!studyAIAllowed()) { setError(true); return; }
     setError(false);
     if (assessment) return;
     if (idea.assessment) {

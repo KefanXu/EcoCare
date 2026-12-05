@@ -3,11 +3,15 @@ import { ArrowRight, Building2, ChevronDown, ChevronsDownUp, ChevronsUpDown, Cir
 import { LAYER_LABEL, CATEGORY_LABEL, FLOW_LABEL, type LCE, type Patient } from '../../types/ecology';
 import { textCase, TEXT_LAYER_LABELS } from './textCaseModel';
 import './textCase.css';
+import { personalStudy } from '../../lib/personalStudyRuntime';
+import { eventPatient } from '../../lib/eventPatient';
 
 const LAYER_ICONS = { individual: Heart, microsystem: House, mesosystem: Stethoscope, exosystem: Building2, macrosystem: Globe };
 const FLOW_ICONS = { data: Database, guidance: FileText, feedback: RefreshCw, communication: MessagesSquare };
 
 export function TextCaseView({ patient, scenario, tr }: { patient: Patient; scenario: LCE; tr: (text: string) => string }) {
+  patient = eventPatient(patient, scenario);
+  const personal = Boolean(personalStudy());
   const { groups, flowGroups, conflicts } = textCase(patient, scenario);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const categoryIds = [...groups.map(group => group.layer), ...flowGroups.map(group => group.kind), ...conflicts.map(conflict => conflict.id), ...(scenario.easyStory ? ['event'] : [])];
@@ -18,10 +22,10 @@ export function TextCaseView({ patient, scenario, tr }: { patient: Patient; scen
     const entity = patient.entities.find(entity => entity.id === id);
     return tr(entity?.easyLabel ?? entity?.label ?? id);
   };
-  return <article className="study-text-case" aria-label={tr('Jordan’s situation and care information')}>
+  return <article className="study-text-case" aria-label={tr(personal ? 'Your situation and care information' : 'Jordan’s situation and care information')}>
     <section className="text-case-intro" aria-labelledby="text-case-person">
       <span className="text-case-kicker"><Users size={18} aria-hidden />{tr('The person')}</span>
-      <h2 id="text-case-person">{tr('Meet Jordan')}</h2><p>{tr(patient.background)}</p>
+      <h2 id="text-case-person">{tr(personal ? 'Your care information' : 'Meet Jordan')}</h2><p>{tr(patient.background)}</p>
       <p className="study-muted">{tr('Condition:')} {tr(patient.condition)}</p>
     </section>
     <section className="text-case-event" aria-labelledby="text-case-event">
@@ -43,8 +47,8 @@ export function TextCaseView({ patient, scenario, tr }: { patient: Patient; scen
     </button></div>
     <section id="text-case-factors" className="text-case-section">
       <h2>{tr('People and care factors')}</h2>
-      <p className="study-muted">{tr('These details describe Jordan’s usual care. Changes caused by this situation are shown beside the affected factors.')}</p>
-      <div className="text-case-categories">{groups.map(group => <CaseCategory key={group.layer} title={tr(TEXT_LAYER_LABELS[group.layer])} subtitle={tr(LAYER_LABEL[group.layer])}
+      <p className="study-muted">{tr(personal ? 'These details come from your report and the researcher-approved map. Changes are described beside the relevant factors.' : 'These details describe Jordan’s usual care. Changes caused by this situation are shown beside the affected factors.')}</p>
+      <div className="text-case-categories">{groups.filter(group => group.entities.length).map(group => <CaseCategory key={group.layer} title={tr(personal && group.layer === 'individual' ? 'You and daily care' : TEXT_LAYER_LABELS[group.layer])} subtitle={tr(LAYER_LABEL[group.layer])}
         icon={LAYER_ICONS[group.layer]} count={count(group.entities.length, 'item', 'items')}
         status={group.entities.some(entity => scenario.disruptsEntityIds.includes(entity.id)) ? count(group.entities.filter(entity => scenario.disruptsEntityIds.includes(entity.id)).length, 'affected', 'affected') : undefined}
         open={Boolean(expanded[group.layer])} onToggle={open => toggle(group.layer, open)}>

@@ -2,6 +2,8 @@ import type { Conflict, LCE, Patient, SelectionRef } from '../types/ecology';
 import type { DecisionAssessment, EcologyProposal } from '../types/proposals';
 import type { ParticipantRole } from './participantRoles';
 import { translate, type Language } from '../i18n';
+import { personalStudy } from './personalStudyRuntime';
+import { eventPatient } from './eventPatient';
 
 export interface ContextStrategy {
   id: string;
@@ -19,6 +21,7 @@ export interface ContextStrategy {
 }
 
 export interface ChatContextPayload {
+  personalContext?: { eventStatus: string; reportedDecision: string };
   participantRole: ParticipantRole;
   uiMode: 'standard' | 'easy';
   /** Reply language; case text below is already in this language. */
@@ -116,6 +119,7 @@ export function buildChatContext(args: {
     language = 'en',
   } = args;
   const L = (text: string) => translate(language, text);
+  const knownPatient = eventPatient(basePatient, scenario);
   const entityById = new Map(patient.entities.map((e) => [e.id, e]));
   const flowById = new Map(patient.flows.map((f) => [f.id, f]));
   const userMarked = new Set(userImpactEntityIds);
@@ -160,6 +164,7 @@ export function buildChatContext(args: {
 
   return {
     participantRole: args.participantRole,
+    ...(personalStudy() ? { personalContext: { eventStatus: personalStudy()!.events.find(event => event.id === scenario?.id)?.status ?? 'unsure', reportedDecision: personalStudy()!.events.find(event => event.id === scenario?.id)?.decision ?? '' } } : {}),
     uiMode: args.uiMode,
     language,
     patient: {
@@ -183,8 +188,8 @@ export function buildChatContext(args: {
       flows: patient.flows.map(({ id, source, target, label, kind, description, content }) => ({ id, source, target, label: L(label), kind, description: L(description), content: L(content) })),
     },
     ecologyIndex: {
-      entityIds: basePatient.entities.map((e) => e.id),
-      flowIds: basePatient.flows.map((f) => f.id),
+      entityIds: knownPatient.entities.map((e) => e.id),
+      flowIds: knownPatient.flows.map((f) => f.id),
       conflictIds: [
         ...basePatient.baselineConflicts.map((c) => c.id),
         ...(scenario?.addsConflicts ?? []).map((c) => c.id),

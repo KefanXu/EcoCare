@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { ChevronDown, ListChecks, MessageCircle } from 'lucide-react';
 import { useUiText } from '../../lib/uiText';
 import { NewChatButton } from '../ChatPanel/NewChatButton';
+import { studyAIAllowed } from '../../lib/personalStudyRuntime';
 
 /** Both views stay mounted so minimizing decisions preserves the conversation and drafts. */
 export function StudyAssistantStack({ open, onOpen, onClose, chat, decisions }: {
@@ -20,11 +21,11 @@ export function StudyAssistantStack({ open, onOpen, onClose, chat, decisions }: 
         <div className="study-assistant-heading"><h2 id="study-assistant-heading" className="map-panel-title"><MessageCircle size={17} aria-hidden />{t('chatTitle')}</h2></div>
         <div className="study-assistant-actions">
           <button ref={openButton} type="button" className="study-decisions-trigger" data-tour="study-decisions" onClick={onOpen} aria-expanded={open} aria-controls="study-decisions-panel" title={tr('View decisions')}><ListChecks size={17} aria-hidden /><span>{tr('Decisions')}</span></button>
-          <NewChatButton />
+          {studyAIAllowed() && <NewChatButton />}
         </div>
         <p>{tr("Answering from the {role}'s point of view", { role: profile.label.toLowerCase() })}</p>
       </header>
-      <div className="min-h-0 flex-1">{chat}</div>
+      <div className="min-h-0 flex-1">{studyAIAllowed() ? chat : <p className="p-5 text-base leading-relaxed">{tr('AI is off for this study because permission was not given. You can explore the map and write your own decision in Decisions.')}</p>}</div>
     </aside>
     <aside id="study-decisions-panel" className="study-persistent-assistant study-decisions-layer map-panel"
       aria-labelledby="study-chat-options-heading" aria-hidden={!open} ref={element => { if (element) element.inert = !open; }}

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildChatContext } from '../client/src/lib/chatContext';
 import { samplePatient } from '../client/src/data/samplePatient';
 import { PARTICIPANT_ROLES, ROLE_PROFILES, isParticipantRole } from '../client/src/lib/participantRoles';
 import { buildSystemPrompt } from '../server/src/systemPrompt';
@@ -17,6 +16,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: {
   removeItem: (key: string) => storage.delete(key),
 } });
 const { useEcoStore } = await import('../client/src/store/useEcoStore');
+const { buildChatContext } = await import('../client/src/lib/chatContext');
 const { startRoleRequest } = await import('../client/src/lib/roleRequest');
 
 function context(role: typeof PARTICIPANT_ROLES[number], uiMode: 'easy' | 'standard' = 'standard') {
@@ -65,7 +65,7 @@ test('switching roles preserves the case, display mode, and separate AI workspac
   store.getState().addMessage({ id: 'unfinished', role: 'assistant', content: 'Partial', pending: true });
   const proposal = { id: 'patient-option', title: 'Discuss transport access', rationale: 'A hypothetical coordination step' };
   store.getState().finishSuggestStream({ content: 'Patient options', proposals: [proposal], highlights: [] });
-  store.getState().applyProposalAsOverlay(proposal.id);
+  store.getState().selectIdea(proposal.id);
   store.getState().setParticipantRole('caregiver');
   assert.equal(store.getState().patient, patient);
   assert.equal(store.getState().activeScenarioId, caseId);

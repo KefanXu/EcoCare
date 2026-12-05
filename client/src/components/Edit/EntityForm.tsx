@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useEcoStore } from '../../store/useEcoStore';
+import { useEcoStore, useReportedPatient } from '../../store/useEcoStore';
 import {
   CATEGORY_LABEL,
   FLOW_LABEL,
@@ -28,7 +28,7 @@ export function EntityForm() {
   const addEntity = useEcoStore((s) => s.addEntity);
   const addFlow = useEcoStore((s) => s.addFlow);
   const updateEntity = useEcoStore((s) => s.updateEntity);
-  const patient = useEcoStore((s) => s.patient);
+  const patient = useReportedPatient();
   const { tr, easy } = useUiText();
 
   const editing = form.editingId

@@ -1,5 +1,6 @@
 import type { EcologyProposal } from '../types/proposals';
 import { beginAIRecord } from './studyResearch/capture';
+import { studyAIAllowed } from './personalStudyRuntime';
 
 export interface ChatStreamHandlers {
   onDelta: (chunk: string) => void;
@@ -16,6 +17,7 @@ export async function fetchProposals(
   payload: ChatRequestPayload,
   signal?: AbortSignal,
 ): Promise<EcologyProposal[]> {
+  if (!studyAIAllowed()) return [];
   try {
     const res = await fetch('/api/proposals', {
       method: 'POST',
@@ -36,6 +38,7 @@ export async function streamChat(
   handlers: ChatStreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
+  if (!studyAIAllowed()) { handlers.onError('AI is off for this study because permission was not given. You can explore the map and write your own decision.'); return; }
   const recording = beginAIRecord(payload);
   let status = 'interrupted';
   let error: string | undefined;

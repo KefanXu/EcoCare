@@ -6,6 +6,7 @@ import { useUiText } from '../../lib/uiText';
 import { useSuggestStrategies } from '../../lib/useSuggestStrategies';
 import { decisionText, manualRevision } from '../../lib/decisionRefinement';
 import { withoutAssessment } from '../../lib/decisionAssessment';
+import { studyAIAllowed } from '../../lib/personalStudyRuntime';
 import type { EcologyProposal } from '../../types/proposals';
 import './decisionRefiner.css';
 
@@ -86,7 +87,7 @@ function RefinementEditor({ idea, request, initial, cache }: { idea: EcologyProp
     setSaved(true);
   }
   async function askAI() {
-    if (!draft.request.trim() || busy || stale) return;
+    if (!studyAIAllowed() || !draft.request.trim() || busy || stale) return;
     setBusy(true); setError(''); setSaved(false);
     const target = draft.candidate ?? (changed ? manualRevision(idea, draft.text, draft.title) : idea);
     try {
@@ -116,14 +117,14 @@ function RefinementEditor({ idea, request, initial, cache }: { idea: EcologyProp
         {draft.mode === 'ai' && <p className="refinement-title">{idea.title}</p>}
         <div className="refinement-modes" role="group" aria-label={tr('Refinement method')}>
           <button type="button" aria-pressed={draft.mode === 'self'} disabled={busy} onClick={() => update({ mode: 'self' })}><PenLine size={16} aria-hidden />{tr('Edit myself')}</button>
-          <button type="button" aria-pressed={draft.mode === 'ai'} disabled={busy} onClick={() => update({ mode: 'ai' })}><Sparkles size={16} aria-hidden />{tr('With AI')}</button>
+          {studyAIAllowed() && <button type="button" aria-pressed={draft.mode === 'ai'} disabled={busy} onClick={() => update({ mode: 'ai' })}><Sparkles size={16} aria-hidden />{tr('With AI')}</button>}
         </div>
         {stale ? <div role="status" className="refinement-notice"><p>{tr('This decision changed elsewhere. Reload it before saving.')}</p><button type="button" onClick={() => update(newDraft(idea))}>{tr('Reload decision')}</button></div> : draft.mode === 'self' ? <>
           <label htmlFor="refinement-title">{tr('Decision title')}</label>
           <input id="refinement-title" value={draft.title} onChange={event => update({ title: event.target.value, candidate: null })} />
           <label htmlFor="refinement-text">{tr('My decision and reasons')}</label>
           <textarea id="refinement-text" value={draft.text} rows={6} onChange={event => update({ text: event.target.value, candidate: null })} />
-          <p className="refinement-note"><Info size={16} aria-hidden />{tr('Your words stay unchanged. AI will assess possible effects separately.')}</p>
+          <p className="refinement-note"><Info size={16} aria-hidden />{tr(studyAIAllowed() ? 'Your words stay unchanged. AI will assess possible effects separately.' : 'Your words stay unchanged. AI is off for this session.')}</p>
         </> : <>
           <label htmlFor="refinement-request">{tr('What would you like to improve?')}</label>
           <textarea id="refinement-request" value={draft.request} disabled={busy} rows={3} onChange={event => update({ request: event.target.value })} placeholder={tr('For example: Make this possible without relying on my daughter.')} />

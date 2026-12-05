@@ -2,6 +2,7 @@ import { isParticipantRole, type ParticipantRole } from './participantRoles';
 import { isLanguage, type Language } from '../i18n/language';
 import { samplePatient } from '../data/samplePatient';
 import type { UiMode } from '../store/useEcoStore';
+import { personalStudy } from './personalStudyRuntime';
 
 export interface StudyConfig {
   role?: ParticipantRole;
@@ -19,8 +20,9 @@ export function readStudyConfig(search = typeof window === 'undefined' ? '' : wi
   const lang = params.get('lang');
   const mode = params.get('mode');
   const tour = params.get('tour');
-  const eventId = samplePatient.scenarios.find(sc => sc.id === params.get('event'))?.id;
-  const baselineEventId = samplePatient.scenarios.find(sc => sc.id === params.get('baseline'))?.id;
+  const scenarios = personalStudy()?.maps.flatMap(map => map.scenarios) ?? samplePatient.scenarios;
+  const eventId = scenarios.find(sc => sc.id === params.get('event'))?.id;
+  const baselineEventId = scenarios.find(sc => sc.id === params.get('baseline'))?.id;
   const eventConflict = !!eventId && eventId === baselineEventId;
   return {
     role: isParticipantRole(role) ? role : undefined,

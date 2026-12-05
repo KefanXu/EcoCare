@@ -57,7 +57,7 @@ export async function generateDecisionAssessment(
   const completion = await openai.chat.completions.create({
     model: rt.model, stream: false, temperature: 0.3, max_tokens: 2200,
     messages: [
-      { role: 'system', content: [buildParticipantRoleInstructions(body.context.participantRole),
+      { role: 'system', content: [buildParticipantRoleInstructions(body.context.participantRole, body.context.uiMode, Boolean(body.context.personalContext)),
         languageLine(body.context.language, 'every user-facing assessment and map label'), PROPOSAL_SCHEMA_BLURB, ASSESSMENT_INSTRUCTION].join('\n\n') },
       { role: 'user', content: JSON.stringify(body) },
     ],

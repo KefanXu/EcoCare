@@ -11,6 +11,7 @@ export interface TourStep {
   target?: string;
 }
 
+import { personalStudy, personalDecisionPrompt, studyAIAllowed } from '../../lib/personalStudyRuntime';
 export const FIRST_TOOL_STEP = 3;
 export const MAP_FOCUS_STEPS = new Set(['map', 'layers', 'hover', 'flows', 'details', 'edit']);
 
@@ -21,18 +22,18 @@ export const DECISION_TEXT: Record<ParticipantRole, string> = {
 };
 
 export function getTourSteps(role: ParticipantRole, mode: UiMode, inStudy = false, trial: 1 | 2 = 1): TourStep[] {
-  if (inStudy) return [
+  if (inStudy) return ([
     {
       id: 'tool-welcome', phase: 'Meet the tool', title: 'Meet EcoCare',
       body: 'EcoCare is a visualization and AI system that helps you explore how a life change affects care and consider possible responses.',
-      note: trial === 2
+      note: personalStudy() ? personalDecisionPrompt(trial) : trial === 2
         ? 'You are now considering a different situation. Read this event and make a new decision for it.'
         : 'This is your first situation. Later, you will consider a different event using a text description.',
     },
     {
       id: 'map', phase: 'Meet the tool', title: 'Explore people and connections',
       body: 'Hover over a person, thing, or line to read about it. On a touch screen, tap it. Red rings mark affected items; broken lines mark interrupted connections.',
-      note: 'Click an item to include it in your AI questions. Click it again to remove it. You can try this now.',
+      note: studyAIAllowed() ? 'Click an item to include it in your AI questions. Click it again to remove it. You can try this now.' : 'Explore the items and connections at your own pace. Ask your researcher if anything needs correcting.',
       target: '[data-tour="map"]',
     },
     {
@@ -44,21 +45,21 @@ export function getTourSteps(role: ParticipantRole, mode: UiMode, inStudy = fals
     {
       id: 'ai', phase: 'Meet the tool', title: 'Ask the AI helper',
       body: 'Type a question or choose a suggestion in the chat. Ask about what changed, possible responses, or their benefits and drawbacks. You can ask follow-up questions.',
-      note: 'AI can be wrong. Check what fits Jordan’s situation. Do not share private health details. This tool is not medical advice.',
+      note: personalStudy() ? 'AI can be wrong. Check its answers against your experience. Avoid identifying details. This tool is not medical advice.' : 'AI can be wrong. Check what fits Jordan’s situation. Do not share private health details. This tool is not medical advice.',
       target: '[data-tour="study-assistant"]',
     },
     {
       id: 'ideas', phase: 'Your study task', title: 'Compare or write a decision',
-      body: 'Open Decisions at the top of the AI helper. Hover over an idea to preview changes on the map and see impact counts in its card. Expand it for details, or use it to select it. You can write your own decision or refine any option with the pencil. Minimize Decisions to return to your chat.',
-      note: 'The counts describe possible map changes, not proven results. You do not have to agree with the AI.',
+      body: studyAIAllowed() ? 'Open Decisions at the top of the AI helper. Hover over an idea to preview changes on the map and see impact counts in its card. Expand it for details, or use it to select it. You can write your own decision or refine any option with the pencil. Minimize Decisions to return to your chat.' : 'Open Decisions and choose Write a decision. Describe your choice in your own words. You can use the pencil to revise it after exploring the map.',
+      note: studyAIAllowed() ? 'The counts describe possible map changes, not proven results. You do not have to agree with the AI.' : 'AI is off for this session, as you requested.',
       target: '[data-tour="study-decisions"]',
     },
     {
       id: 'finish', phase: 'Your study task', title: 'Use your selected decision',
       body: 'When ready, choose Use the selected decision below. Your choice is copied into a text box where you can edit it. Then respond to 16 statements about that decision.',
-      note: DECISION_TEXT[role],
+      note: personalStudy() ? personalDecisionPrompt(trial) : DECISION_TEXT[role],
     },
-  ];
+  ] satisfies TourStep[]).filter(step => studyAIAllowed() || step.id !== 'ai');
   const easy = mode === 'easy';
   const steps: TourStep[] = [
     {

@@ -1,11 +1,12 @@
 import { isParticipantRole, type ParticipantRole } from '../../lib/participantRoles';
 import { samplePatient } from '../../data/samplePatient';
+import { personalStudy } from '../../lib/personalStudyRuntime';
 import { ZH_STUDY } from '../../i18n/zh/study';
 import { exportIntake, intakeComplete, validIntake, type IntakeAnswers } from './studyIntake';
 import { conditionAt, interactiveTrial, studySteps, type Condition, type ReadingCondition, type OrderSource, type Phase } from './studyOrder';
 export type { Phase } from './studyOrder';
 
-export const STUDY_KEY = 'ecocare.study.v1';
+export const STUDY_KEY = personalStudy() ? `ecocare.personal-study.${personalStudy()!.id}` : 'ecocare.study.v1';
 // Keep historical skipped responses readable; current questionnaires offer only 1-5.
 export type Answer = 1 | 2 | 3 | 4 | 5 | 'skip';
 export interface StudyIdea { id: string; title: string; rationale: string; steps?: string[] }
@@ -29,6 +30,7 @@ export interface StudySession {
   page: number;
   startedAt: string;
   researchNoticeAcceptedAt?: string;
+  personalAssignment?: { id: string; entryId: string; mapVersion: string; intakeRevision: number };
   transitions: { phase: Phase; at: string }[];
 }
 
@@ -38,7 +40,7 @@ export function questionnaire(role: ParticipantRole): string[] {
     'This decision is hard for me to make.',
     'I’m unsure what to do in this decision.',
     'It’s clear what choice is best for me.',
-    role === 'patient' ? 'I’m aware of the choices I have to manage Jordan’s situation.' : role === 'caregiver' ? 'I’m aware of the choices I have to support Jordan through this situation.' : 'I’m aware of the care plan choices I have for Jordan.',
+    personalStudy() ? role === 'caregiver' ? 'I’m aware of the choices I have to support the person I care for through this situation.' : 'I’m aware of the choices I have to manage my situation.' : role === 'patient' ? 'I’m aware of the choices I have to manage Jordan’s situation.' : role === 'caregiver' ? 'I’m aware of the choices I have to support Jordan through this situation.' : 'I’m aware of the care plan choices I have for Jordan.',
     'I feel I know the benefits of each option.',
     'I feel I know the risks and side effects of each option.',
     'I need more advice and information about the choices.',
@@ -55,7 +57,8 @@ export function questionnaire(role: ParticipantRole): string[] {
 }
 
 export function validEvents(a: string, b: string) {
-  return a !== b && [a, b].every(id => samplePatient.scenarios.some(sc => sc.id === id));
+  const scenarios = personalStudy()?.maps.flatMap(map => map.scenarios) ?? samplePatient.scenarios;
+  return a !== b && [a, b].every(id => scenarios.some(sc => sc.id === id));
 }
 export function startSession(role: ParticipantRole, baseline: string, event: string, language: 'en' | 'zh', firstCondition: Condition = 'text-description', orderSource: OrderSource = 'researcher'): StudySession {
   if (!isParticipantRole(role) || !validEvents(baseline, event)) throw new Error('Choose a role and two different events.');
@@ -124,6 +127,9 @@ export function parseSession(raw: string | null): StudySession | null {
   if (!raw) return null;
   try {
     const s = JSON.parse(raw);
+    const personal = personalStudy();
+    if (personal && (s.id !== personal.id || s.personalAssignment?.id !== personal.id || s.personalAssignment?.mapVersion !== personal.mapVersion || s.personalAssignment?.entryId !== personal.entryId || s.personalAssignment?.intakeRevision !== personal.intakeRevision || s.role !== personal.role || s.language !== personal.language || s.firstCondition !== personal.firstCondition || s.baseline !== personal.maps[0].scenarios[0]?.id || s.event !== personal.maps[1].scenarios[0]?.id)) return null;
+    if (!personal && s.personalAssignment) return null;
     if (s.researchNoticeAcceptedAt !== undefined && (typeof s.researchNoticeAcceptedAt !== 'string' || !Number.isFinite(Date.parse(s.researchNoticeAcceptedAt)))) return null;
     if (s.version !== 1 || typeof s.id !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(s.id) || !isParticipantRole(s.role) || !validEvents(s.baseline, s.event)) return null;
     if (s.firstCondition !== undefined && !['static-image', 'text-description', 'EcoCare'].includes(s.firstCondition)) return null;
@@ -155,9 +161,10 @@ export function parseSession(raw: string | null): StudySession | null {
 export function exportSession(s: StudySession) {
   return {
     ...s, exportedAt: new Date().toISOString(), status: s.phase === 'complete' ? 'complete' : 'in-progress',
+    studyTrack: s.personalAssignment ? 'personal-care-ecology' : 'fixed-case',
     firstCondition: conditionAt(s.firstCondition, 0, s.readingCondition), orderSource: s.orderSource ?? 'legacy-fixed',
     backgroundQuestionnaire: exportIntake(s.role, s.intake, s.phase === 'intake', s.language),
-    instrument: { source: 'Thesis_Proposal (18), Appendix B, Tables B.1-B.3', scoring: 'Raw responses only; no reverse scoring or total calculated.', translation: s.language === 'zh' ? 'Provisional Chinese translation; researcher review required.' : 'English proposal wording.', labels: RESPONSE_LABELS },
+    instrument: { source: 'Thesis_Proposal (18), Appendix B, Tables B.1-B.3', scoring: 'Raw responses only; no reverse scoring or total calculated.', translation: s.language === 'zh' ? 'Provisional Chinese translation; researcher review required.' : 'English proposal wording.', ...(s.personalAssignment ? { adaptation: 'Personal-care wording replaces references to the fictional Jordan case. Researcher review required.' } : {}), labels: RESPONSE_LABELS },
     trials: [s.baseline, s.event].map((event, i) => ({ position: i + 1, event, condition: conditionAt(s.firstCondition, i, s.readingCondition), decision: s.decisions[i], items: questionnaire(s.role).map((text, j) => ({ number: j + 1, text, displayedText: s.language === 'zh' ? ZH_STUDY[text] : text, response: s.answers[i][j + 1] ?? null })) })),
   };
 }

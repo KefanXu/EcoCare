@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
-import { useEcoStore } from '../../store/useEcoStore';
+import { useEcoStore, useReportedPatient } from '../../store/useEcoStore';
 import { useUiText } from '../../lib/uiText';
 
 export function ConnectModeOverlay() {
   const connectMode = useEcoStore((s) => s.connectMode);
   const cancel = useEcoStore((s) => s.cancelConnectMode);
-  const patient = useEcoStore((s) => s.patient);
+  const patient = useReportedPatient();
   const { t, tr, easy } = useUiText();
 
   useEffect(() => {

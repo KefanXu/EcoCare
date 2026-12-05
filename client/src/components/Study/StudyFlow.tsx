@@ -16,6 +16,8 @@ import { StudySubmission } from './StudySubmission';
 import { attachClickRecording } from '../../lib/studyResearch/capture';
 import { attachResearchBridge, clearResearch, readResearch, readSubmission, recordingContext, recordingKey, RECORDING_WARNING } from '../../lib/studyResearch/journal';
 import { researchExport, type SubmissionDraft } from '../../lib/studyResearch/submissionModel';
+import { personalStudy, personalDecisionPrompt } from '../../lib/personalStudyRuntime';
+import { researchApi } from '../Research/researchApi';
 
 const RECORDING_NOTICE = 'During the study, EcoCare records your answers, decisions, clicks and their screen positions, map changes, and AI conversations. At the end, enter the code from your researcher and choose Submit study to send this data to the research project in Firebase. A recovery copy stays in this browser until you clear the session. Messages sent to AI are also processed by the AI service. Please do not enter real names or identifying health details. You can pause or stop at any time.';
 
@@ -28,7 +30,7 @@ const DECISION_PROMPTS = {
 };
 
 function savedDraft() {
-  try { const raw = sessionStorage.getItem(STUDY_KEY); return { raw, session: parseSession(raw), error: '' }; }
+  try { const raw = sessionStorage.getItem(STUDY_KEY) ?? (personalStudy()?.progress ? JSON.stringify(personalStudy()!.progress) : null); return { raw, session: parseSession(raw), error: '' }; }
   catch { return { raw: null, session: null, error: 'This browser cannot save your progress. Download a copy before leaving.' }; }
 }
 function download(data: string, filename: string) {
@@ -39,6 +41,8 @@ function download(data: string, filename: string) {
 }
 
 export function StudyFlow() {
+  const personal = personalStudy();
+  const cases = personal?.maps.flatMap(map => map.scenarios) ?? samplePatient.scenarios;
   const [draft] = useState(savedDraft);
   const [config] = useState(() => readStudyConfig());
   const [session, setSession] = useState<StudySession | null>(draft.session);
@@ -49,12 +53,12 @@ export function StudyFlow() {
   const [error, setError] = useState('');
   const [importError, setImportError] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
-  const [role, setRole] = useState<ParticipantRole>(config.role ?? 'patient');
-  const [language, setLanguage] = useState<'en' | 'zh'>(config.lang ?? 'en');
-  const [baseline, setBaseline] = useState(config.baselineEventId ?? samplePatient.scenarios.find(sc => sc.id !== config.eventId)!.id);
-  const [event, setEvent] = useState(config.eventId ?? samplePatient.scenarios.find(sc => sc.id !== (config.baselineEventId ?? samplePatient.scenarios[0].id))!.id);
-  const [firstCondition, setFirstCondition] = useState<Condition>('text-description');
-  const [orderSource, setOrderSource] = useState<OrderSource>('researcher');
+  const [role, setRole] = useState<ParticipantRole>(personal?.role ?? config.role ?? 'patient');
+  const [language, setLanguage] = useState<'en' | 'zh'>(personal?.language ?? config.lang ?? 'en');
+  const [baseline, setBaseline] = useState(personal?.maps[0].scenarios[0].id ?? config.baselineEventId ?? cases.find(sc => sc.id !== config.eventId)!.id);
+  const [event, setEvent] = useState(personal?.maps[1].scenarios[0].id ?? config.eventId ?? cases.find(sc => sc.id !== (config.baselineEventId ?? cases[0].id))!.id);
+  const [firstCondition, setFirstCondition] = useState<Condition>(personal?.firstCondition ?? 'text-description');
+  const [orderSource, setOrderSource] = useState<OrderSource>(personal?.orderSource ?? 'researcher');
   const [researcherReady, setResearcherReady] = useState(false);
   const [workspaceOpened, setWorkspaceOpened] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -68,7 +72,29 @@ export function StudyFlow() {
   const edited = session?.interactiveDecisionEdited ?? session?.decision2Edited;
   const survey = session?.phase === 'survey1' || session?.phase === 'survey2';
   const trial = steps[stage]?.trial ?? 0;
-  const activeEvent = samplePatient.scenarios.find(sc => sc.id === (session ? trial === 1 ? session.event : session.baseline : baseline))!;
+  const activeEvent = cases.find(sc => sc.id === (session ? trial === 1 ? session.event : session.baseline : baseline))!;
+  const [cloudError, setCloudError] = useState('');
+  const latestProgress = useRef<StudySession | null>(null);
+  const progressSending = useRef(false);
+  async function syncProgress() {
+    if (!personal || progressSending.current) return;
+    progressSending.current = true;
+    try {
+      while (latestProgress.current) {
+        const progress = latestProgress.current;
+        await researchApi('saveStudy', { id: personal.id, progress });
+        if (latestProgress.current === progress) latestProgress.current = null;
+      }
+      setCloudError('');
+    } catch { setCloudError('Progress could not be saved online. Your copy is still in this tab. Check your connection and retry.'); }
+    finally { progressSending.current = false; }
+  }
+  useEffect(() => {
+    if (!personal || !session) return;
+    latestProgress.current = session;
+    const timer = window.setTimeout(() => void syncProgress(), 700);
+    return () => window.clearTimeout(timer);
+  }, [session]);
 
   useEffect(() => { useEcoStore.getState().setLanguage(lang); }, [lang]);
   useEffect(() => {
@@ -183,9 +209,10 @@ export function StudyFlow() {
     catch { setError('The saved session could not be cleared. Please ask the researcher for help.'); return; }
     window.location.assign('?study=1');
   }
-  const workspaceUrl = session ? `?${new URLSearchParams({ studyWorkspace: '1', session: session.id, role: session.role, event: interactiveTrial(session.firstCondition) === 0 ? session.baseline : session.event, trial: String(interactiveTrial(session.firstCondition) + 1), lang: session.language, mode: 'easy' })}` : '';
+  const workspaceUrl = session ? `?${new URLSearchParams({ studyWorkspace: '1', session: session.id, role: session.role, event: interactiveTrial(session.firstCondition) === 0 ? session.baseline : session.event, trial: String(interactiveTrial(session.firstCondition) + 1), lang: session.language, mode: 'easy', ...(personal ? { personalSession: personal.id } : {}) })}` : '';
   const decision = session && <div className="study-decision">
-    <label htmlFor="study-decision"><strong>{tr(DECISION_PROMPTS[session.role])}</strong></label>
+    <label htmlFor="study-decision"><strong>{tr(personal ? personalDecisionPrompt(trial + 1) : DECISION_PROMPTS[session.role])}</strong></label>
+    {personal?.events[trial].decision && <details className="study-decision-summary"><summary>{tr('The decision you described before the interview')}</summary><p>{personal.events[trial].decision}</p></details>}
     <p className="study-muted">{tr('A few sentences are enough. There is no right or wrong answer. Please do not include real names or private health details.')}</p>
     {review && session.selectedIdea && <div className="study-idea-import" id="study-import-note">
       <p>{tr(edited ? 'Your edits are kept below. You can keep editing or start again from your selected EcoCare idea.' : 'Your selected EcoCare idea is copied below. You can change it before continuing.')}</p>
@@ -195,7 +222,7 @@ export function StudyFlow() {
       </div> : <button type="button" id="study-restore-idea" className="study-text-button" onClick={() => setConfirmRestore(true)}>{tr('Use selected idea again')}</button>)}
     </div>}
     {review && importError && <p className="study-alert" role="alert">{tr('We could not load your selected idea. You can write your decision here or return to EcoCare.')}</p>}
-    <textarea id="study-decision" rows={review ? 7 : 4} maxLength={12000} value={session.decisions[trial]} onChange={e => recordDecision(e.target.value)} aria-describedby={review && session.selectedIdea ? 'study-import-note' : undefined} aria-invalid={Boolean(error)} />
+    <textarea id="study-decision" rows={review ? 7 : 4} maxLength={personal ? 6000 : 12000} value={session.decisions[trial]} onChange={e => recordDecision(e.target.value)} aria-describedby={review && session.selectedIdea ? 'study-import-note' : undefined} aria-invalid={Boolean(error)} />
     <button type="button" className="study-text-button" onClick={() => recordDecision(tr('I cannot decide yet.'))}>{tr('I cannot decide yet.')}</button>
     <p className="study-muted">{tr('Your decision will be kept as it is when you continue to the questions.')}</p>
   </div>;
@@ -209,13 +236,23 @@ export function StudyFlow() {
           <span className="study-role">{tr(ROLE_PROFILES[session.role].label)}</span>
           <button type="button" onClick={saveCopy} title={tr('Download responses')} aria-label={tr('Download responses')}><Download size={18} /></button>
           {session.phase !== 'complete' && !paused && <button type="button" title={tr('Pause')} aria-label={tr('Pause')} onClick={() => setPaused(true)}><Pause size={16} aria-hidden /><span className="study-pause-label">{tr('Pause')}</span></button>}
-        </> : <label className="study-language"><span>{tr('Language')}</span><select value={language} onChange={e => setLanguage(e.target.value as 'en' | 'zh')}><option value="en">English</option><option value="zh">简体中文</option></select></label>}
+        </> : personal ? <span className="study-role">{tr(ROLE_PROFILES[personal.role].label)} · {language === 'zh' ? '简体中文' : 'English'}</span> : <label className="study-language"><span>{tr('Language')}</span><select value={language} onChange={e => setLanguage(e.target.value as 'en' | 'zh')}><option value="en">English</option><option value="zh">简体中文</option></select></label>}
       </div>
     </header>
     {storageError && <p className="study-alert" role="alert">{tr(storageError)}</p>}
+    {cloudError && <p className="study-alert" role="alert">{tr(cloudError)} <button type="button" onClick={() => void syncProgress()}>{tr('Retry')}</button></p>}
     {researchStorageError && <p className="study-alert" role="alert">{tr('Some interaction records could not be saved in this browser. Keep this tab open, download a recovery copy, and tell the researcher.')}</p>}
 
-    {!session && <main className="study-main study-setup">
+    {!session && personal && <main className="study-main study-setup">
+      <p className="study-eyebrow">{tr('Before we begin')}</p><h1 ref={heading} tabIndex={-1}>{tr('Your care. Two life changes.')}</h1>
+      <p className="study-lead">{tr('This session uses the care information you shared and the maps reviewed with your researcher. You will read about one event and explore the other with EcoCare. After each decision, respond to 16 statements.')}</p>
+      <ol className="study-overview">{personal.events.map((item, index) => <li key={item.id}><span>{index + 1}</span><div><strong>{item.title}</strong><p>{tr(conditionAt(personal.firstCondition, index) === 'EcoCare' ? 'Interactive EcoCare' : 'Text description')}</p><p>{item.timing}</p></div></li>)}</ol>
+      <p>{tr('For an event that already happened, tell us about the decision you made. For a current or upcoming event, tell us what you would choose. There are no right or wrong answers.')}</p>
+      <div className="study-privacy"><LockKeyhole size={18} aria-hidden /><p>{tr('Your study responses are saved to the research project. EcoCare also records clicks, map changes, and AI conversations. At the end, submit the interaction record using your assigned code. Please avoid real names or identifying details. You can pause at any time.')}</p></div>
+      <label className="study-ready"><input type="checkbox" checked={researcherReady} onChange={e => setResearcherReady(e.target.checked)} /><span>{tr('My researcher has completed the consent and introduction, and confirmed these two situations.')}</span></label>
+      <div className="study-footer"><span>{personal.subjectCode}</span><button className="study-primary" disabled={!researcherReady} onClick={() => { const started = startSession(personal.role, baseline, event, personal.language, personal.firstCondition, personal.orderSource); setSession({ ...started, id: personal.id, personalAssignment: { id: personal.id, entryId: personal.entryId, mapVersion: personal.mapVersion, intakeRevision: personal.intakeRevision } }); setPaused(false); }}>{tr('Begin study')}<ArrowRight size={17} /></button></div>
+    </main>}
+    {!session && !personal && <main className="study-main study-setup">
       <p className="study-eyebrow">{tr('Before we begin')}</p>
       <h1 ref={heading} tabIndex={-1}>{tr('Two situations that require your opinion')}</h1>
       <p className="study-lead">{tr('You will consider two different situations in Jordan’s diabetes care. You will read a text description for one and use interactive EcoCare for the other. After each decision, you will respond to the same 16 statements.')}</p>
@@ -252,10 +289,10 @@ export function StudyFlow() {
       onChange={intake => setSession({ ...session, intake })} onContinue={next} />}
 
     {session && !paused && session.phase === 'case' && <main className="study-main study-case">
-      <p className="study-eyebrow">{tr(trial === 0 ? 'Part 1 · Text description' : 'Part 2 · Text description')}</p><h1 ref={heading} tabIndex={-1}>{tr('Read the situation. What would you do?')}</h1>
-      {trial === 1 && <p className="study-situation-change"><FileText size={20} aria-hidden />{tr('You are now considering a different situation. Make a new decision based on the event below.')}</p>}
-      <p className="study-lead">{tr('Read about Jordan, the care factors, and what this event changes. Then write your decision. You can ask the researcher to explain any unfamiliar words.')}</p>
-      <TextCaseView patient={samplePatient} scenario={activeEvent} tr={tr} />
+      <p className="study-eyebrow">{tr(trial === 0 ? 'Part 1 · Text description' : 'Part 2 · Text description')}</p><h1 ref={heading} tabIndex={-1}>{tr(personal ? 'Read the situation and describe your decision.' : 'Read the situation. What would you do?')}</h1>
+      {trial === 1 && <p className="study-situation-change"><FileText size={20} aria-hidden />{tr(personal ? 'You are now considering your other event. Describe the decision for this situation.' : 'You are now considering a different situation. Make a new decision based on the event below.')}</p>}
+      <p className="study-lead">{tr(personal ? 'Read your care information and what this event changes. Then describe your decision. Tell the researcher if anything needs correcting.' : 'Read about Jordan, the care factors, and what this event changes. Then write your decision. You can ask the researcher to explain any unfamiliar words.')}</p>
+      <TextCaseView patient={personal?.maps[trial] ?? samplePatient} scenario={activeEvent} tr={tr} />
       {decision}{error && <p className="study-alert" role="alert">{tr(error)}</p>}<div className="study-footer"><span className="study-muted">{tr('Next: 16 statements about this decision')}</span><button type="button" className="study-primary" onClick={next}>{tr('Keep decision & continue')}<ArrowRight size={17} aria-hidden /></button></div>
     </main>}
 
@@ -267,9 +304,9 @@ export function StudyFlow() {
     </section>}
 
     {session && !paused && session.phase === 'decision2' && <main className="study-main">
-      <p className="study-eyebrow">{tr(trial === 0 ? 'Part 1 · Your decision' : 'Part 2 · Your decision')}</p><h1 ref={heading} tabIndex={-1}>{tr('What would you choose now?')}</h1>
+      <p className="study-eyebrow">{tr(trial === 0 ? 'Part 1 · Your decision' : 'Part 2 · Your decision')}</p><h1 ref={heading} tabIndex={-1}>{tr(personal ? 'Describe your decision' : 'What would you choose now?')}</h1>
       <div className="study-event"><span>{tr(trial === 0 ? 'Your first situation' : 'Your second situation')}</span><h2>{tr(activeEvent.easyName ?? activeEvent.name)}</h2><p>{tr(activeEvent.easyStory ?? activeEvent.description)}</p></div>
-      {decision}{error && <p className="study-alert" role="alert">{tr(error)}</p>}<div className="study-footer"><button type="button" onClick={() => setSession({ ...session, phase: 'explore' })}><ArrowLeft size={17} aria-hidden />{tr('Back to EcoCare')}</button><button type="button" className="study-primary" onClick={next}>{tr('Keep decision & continue')}<ArrowRight size={17} aria-hidden /></button></div>
+      {decision}{error && <p className="study-alert" role="alert">{tr(error)}</p>}<div className="study-footer"><button type="button" onClick={() => setSession({ ...session, phase: 'explore', transitions: [...session.transitions, { phase: 'explore', at: new Date().toISOString() }] })}><ArrowLeft size={17} aria-hidden />{tr('Back to EcoCare')}</button><button type="button" className="study-primary" onClick={next}>{tr('Keep decision & continue')}<ArrowRight size={17} aria-hidden /></button></div>
     </main>}
 
     {session && !paused && survey && <main className="study-main study-survey">

@@ -6,6 +6,8 @@ Grounded in the *Ecological Informatics* framework (see the accompanying papers)
 
 ## Stack
 
+Use Node 24 LTS (24.12 or newer) for the Firebase Admin dependency.
+
 - **Client**: Vite + React + TypeScript + D3 + Zustand + Tailwind
 - **Server (local dev)**: Express + OpenAI SDK pointed at any OpenAI-compatible LLM (DeepSeek by default)
 - **Production (Vercel)**: static Vite build + Serverless Functions in [`api/`](api/) (`/api/chat`, `/api/followups`, `/api/proposals`, `/api/health`)
@@ -49,6 +51,14 @@ npm run dev
 ```
 
 The client runs on `http://localhost:5173` and the server on `http://localhost:8787`. Vite proxies `/api/*` to the server.
+
+## Researcher Dashboard And Personal Studies
+
+Open `/?study=1` for the protected researcher dashboard. Create a subject-code entry, send its private questionnaire invitation, review the submission, optionally request AI preparation, approve the care maps, and create an interview study link. Past events collect the decision already made. Participant reports and approved AI suggestions remain separate, and each study keeps a frozen map version.
+
+The existing clinician-oriented vignette study is available through **Fixed-case study** inside the dashboard. Personal studies use the participant's two events with independently assigned condition and event order.
+
+Firebase Admin credentials and server-side access configuration are required. Follow the [Firebase and Vercel setup checklist](docs/research-dashboard-setup.md) before recruitment. Without configuration, researcher access fails closed. There is no public default password or client-side Admin key.
 
 ## Environment
 

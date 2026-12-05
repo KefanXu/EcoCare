@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useEcoStore } from '../store/useEcoStore';
 import { ROLE_PROFILES, resolveRoleProfile } from './participantRoles';
 import { useI18n } from '../i18n';
+import { personalStudy } from './personalStudyRuntime';
 
 /**
  * Plain-language copy for the two UI modes. Standard strings are the app's
@@ -112,7 +113,24 @@ export function useUiText() {
   const patientName = useEcoStore((s) => s.patient.name);
   const { tr, trx, lang, zh } = useI18n();
   const profile = useMemo(
-    () => resolveRoleProfile(ROLE_PROFILES[role], patientName, tr),
+    () => {
+      const base = resolveRoleProfile(ROLE_PROFILES[role], patientName, tr);
+      if (!personalStudy()) return base;
+      const caregiver = role === 'caregiver';
+      return {
+        ...base,
+        focus: tr(caregiver ? 'Reflect on the care you support and the decisions that matter to you.' : 'Reflect on your care and the decisions that matter to you.'),
+        intro: tr('Ask about the care information you shared, what changed, and the choices involved. AI may be wrong; check its suggestions.'),
+        guideIntro: tr('This map uses the care information you shared and reviewed with your researcher. Tell the researcher if anything needs correcting.'),
+        decideLabel: tr('Describe your decision'),
+        strategyPlaceholder: tr('Describe what you decided, or what you would choose, and why.'),
+        chatPlaceholder: tr('Ask about this care or life change...'),
+        quickLabels: [tr('My everyday care'), tr('People who help'), tr('What changed?'), tr('Decisions to consider')] as [string, string, string, string],
+        questions: [tr('Help me understand the connections in this care map.'), tr('Which parts of this care depend on support from other people?'), tr('What information is missing from this map?')] as [string, string, string],
+        eventQuestions: [tr('How does this event affect care and support?'), tr('Help me think through the decision involved, including benefits, drawbacks, and what to check.')] as [string, string],
+        itemQuestion: tr('What does this item mean in the care information I shared? What should I check?'),
+      };
+    },
     [role, patientName, tr],
   );
   const easy = uiMode === 'easy';

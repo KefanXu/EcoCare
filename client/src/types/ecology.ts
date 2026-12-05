@@ -54,6 +54,9 @@ export interface LCE {
   disruptsEntityIds: string[];
   breaksFlowIds: string[];
   addsConflicts: Conflict[];
+  /** Reported resources that become available after the event, not AI strategies. */
+  addsEntities?: EcoEntity[];
+  addsFlows?: InfoFlow[];
   suggestedPrompts: string[];
   /** How this LCE impacts each disrupted entity, keyed by entity id. */
   impactNotes?: Record<string, ImpactNote>;

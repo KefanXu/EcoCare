@@ -18,8 +18,10 @@ import type { ClassifyPayload } from './handlers/classify.js';
 import { suggestFlowsForEntity } from './handlers/classify.js';
 import type { SuggestFlowsPayload } from './handlers/classify.js';
 import { generateDecisionAssessment } from './decisionAssessment.js';
+import { handleResearch, researchBodyError } from './research/http.js';
 
 const app = express();
+app.all('/api/research', express.json({ limit: '192kb', inflate: false }), handleResearch, researchBodyError);
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 

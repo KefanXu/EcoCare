@@ -17,7 +17,7 @@ import { languageLine } from './language.js';
  */
 export function buildFollowUpsSystemPrompt(ctx: ChatContext): string {
   const lines: string[] = [];
-  lines.push(buildParticipantRoleInstructions(ctx.participantRole, ctx.uiMode));
+  lines.push(buildParticipantRoleInstructions(ctx.participantRole, ctx.uiMode, Boolean(ctx.personalContext)));
 
   lines.push(
     'You generate short, click-to-ask follow-up questions from the selected participant perspective ' +
